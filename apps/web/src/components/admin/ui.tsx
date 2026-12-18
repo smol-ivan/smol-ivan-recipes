@@ -18,7 +18,8 @@ export function buttonClass(kind: ButtonKind): string {
 }
 
 export const inputClass =
-  'w-full h-9 rounded border border-outline-variant bg-surface-container-lowest px-3 text-body-sm text-on-surface placeholder:text-outline focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary aria-[invalid=true]:border-error';
+  // No width: a Field stretches it; rows set their own (w-20, flex-1…).
+  'h-9 min-w-0 rounded border border-outline-variant bg-surface-container-lowest px-3 text-body-sm text-on-surface placeholder:text-outline focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary aria-[invalid=true]:border-error';
 
 export const textareaClass = inputClass.replace('h-9', 'min-h-20 py-2');
 
