@@ -2,12 +2,25 @@
 import PublicLayout from '../layouts/PublicLayout.astro';
 import CategoryTabs from '../components/CategoryTabs.astro';
 import RecipeCard from '../components/RecipeCard.astro';
-import { mockRecipes, recipeCategories } from '../data/mockRecipes';
+import type { CategoryItem } from '../components/CategoryTabs.astro';
+import { listRecipes } from '../lib/api';
+import { categoryLabels } from '../lib/labels';
+import type { RecipeCategory } from '../types/recipe';
 
-// TODO: Reemplazar los datos mock con Content Collections:
-// import { getCollection } from 'astro:content';
-// const recipes = await getCollection('recipes');
-const recipes = mockRecipes;
+// Built statically: the API returns only published recipes (D34).
+const recipes = await listRecipes();
+
+// One tab per category that has recipes, in the order of categoryLabels.
+const counts = new Map<RecipeCategory, number>();
+for (const recipe of recipes) {
+  counts.set(recipe.category, (counts.get(recipe.category) ?? 0) + 1);
+}
+const categories: CategoryItem[] = [
+  { key: 'all', label: 'Todas', count: recipes.length },
+  ...(Object.keys(categoryLabels) as RecipeCategory[])
+    .filter((key) => counts.has(key))
+    .map((key) => ({ key, label: categoryLabels[key], count: counts.get(key) ?? 0 })),
+];
 ---
 
 <PublicLayout title="RECETARIO — Archivo Culinario Minimalista">
@@ -51,7 +64,7 @@ const recipes = mockRecipes;
       </div>
 
       <!-- Filtro interactivo de categorías -->
-      <CategoryTabs categories={recipeCategories} activeCategory="Todas" />
+      <CategoryTabs categories={categories} />
     </section>
 
     <!-- Grilla de recetas -->

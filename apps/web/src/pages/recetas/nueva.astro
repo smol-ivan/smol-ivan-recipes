@@ -1,13 +1,5 @@
 ---
 import PublicLayout from '../../layouts/PublicLayout.astro';
-import RecipeNutrition from '../../components/RecipeNutrition.astro';
-import RecipeIngredients from '../../components/RecipeIngredients.astro';
-import RecipeSteps from '../../components/RecipeSteps.astro';
-import ChefNotes from '../../components/ChefNotes.astro';
-import { mockRecipes } from '../../data/mockRecipes';
-
-// Tomamos como base de previsualización la receta normalizada por defecto (Salmón glaseado)
-const previewRecipe = mockRecipes[0];
 ---
 
 <PublicLayout
@@ -182,94 +174,13 @@ Preparación: secar la piel del salmón con papel absorbente 15 min antes. Mezcl
         </button>
       </div>
 
-      <!-- Ficha de Receta Estructurada (Layout Editorial Fiel al Recetario) -->
-      <article class="bg-surface-container-lowest border border-outline-variant rounded-lg p-6 md:p-10 flex flex-col gap-8 shadow-sm">
-        <!-- Encabezado de la Ficha & Escala -->
-        <div class="flex flex-col md:flex-row md:items-start justify-between gap-6 border-b border-surface-container pb-8">
-          <div class="flex flex-col gap-3 max-w-2xl">
-            <span class="font-mono text-label-sm text-secondary tracking-widest uppercase">
-              DOC. RECETA #0849 · {previewRecipe.category}
-            </span>
-            <h2 class="font-mono text-2xl md:text-4xl font-extrabold tracking-tight text-on-surface leading-snug">
-              {previewRecipe.title}
-            </h2>
-            <p class="font-sans text-body-md text-secondary leading-relaxed">
-              {previewRecipe.description}
-            </p>
-          </div>
-
-          <!-- Selector de Escala Visual -->
-          <div class="flex md:flex-col items-center md:items-end justify-between gap-2 shrink-0 p-3 bg-surface-container-low rounded border border-outline-variant">
-            <span class="font-mono text-label-sm text-secondary uppercase tracking-wider">
-              ESCALA
-            </span>
-            <div class="inline-flex items-center gap-1">
-              <span class="font-mono text-label-md font-bold text-on-surface bg-surface-container-lowest px-3 py-1 rounded border border-outline-variant">
-                1x
-              </span>
-              <span class="font-mono text-label-sm text-secondary">BASE</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Fila 1 de Metadatos -->
-        <div class="flex flex-wrap items-center gap-y-3 font-mono text-label-sm text-on-surface py-2 border-b border-surface-container">
-          <div class="flex items-center gap-2 pr-6">
-            <span class="text-secondary uppercase">TIEMPO:</span>
-            <span class="font-bold">
-              {previewRecipe.time.prep_min + previewRecipe.time.cook_min} min
-            </span>
-            <span class="text-secondary">
-              ({previewRecipe.time.prep_min}m prep · {previewRecipe.time.cook_min}m cocción)
-            </span>
-          </div>
-
-          <span class="hidden sm:inline-block w-px h-4 bg-outline-variant mr-6"></span>
-
-          <div class="flex items-center gap-2 pr-6">
-            <span class="text-secondary uppercase">RENDIMIENTO:</span>
-            <span class="font-bold">{previewRecipe.servings} porciones</span>
-          </div>
-
-          <span class="hidden sm:inline-block w-px h-4 bg-outline-variant mr-6"></span>
-
-          <div class="flex items-center gap-2">
-            <span class="text-secondary uppercase">INDEX:</span>
-            <div class="inline-flex gap-1.5 text-primary">
-              {previewRecipe.tags.map((tag) => (
-                <span class="hover:underline cursor-pointer">#{tag}</span>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <!-- Fila 2 de Información Nutricional -->
-        <RecipeNutrition nutrition={previewRecipe.nutrition} />
-
-        <!-- Fotografía Asignada / Generada -->
-        <figure class="flex flex-col border border-outline-variant rounded overflow-hidden">
-          <div class="w-full h-80 sm:h-96 relative bg-surface-container">
-            <img
-              src={previewRecipe.image.src}
-              alt={previewRecipe.title}
-              class="w-full h-full object-cover"
-            />
-          </div>
-          <figcaption class="p-3 bg-surface-container-low border-t border-outline-variant font-mono text-label-sm text-secondary uppercase tracking-wider">
-            {previewRecipe.image.caption} · TEMP DE COCCIÓN INTERNA OBJETIVO:{' '}
-            {previewRecipe.image.target_internal_temp_c}°C
-          </figcaption>
-        </figure>
-
-        <!-- Bloque 01: Ingredientes & Proporciones -->
-        <RecipeIngredients ingredientGroups={previewRecipe.ingredient_groups} />
-
-        <!-- Bloque 02: Procedimiento Paso a Paso -->
-        <RecipeSteps steps={previewRecipe.steps} />
-
-        <!-- Bloque 03: Notas Técnicas del Chef -->
-        <ChefNotes extras={previewRecipe.extras} />
-      </article>
+      <!-- Vista previa: se rehace en la Fase 2 (parte B) y en la ingesta (Fase 5) -->
+      <div class="bg-surface-container-lowest border border-dashed border-outline-variant rounded-lg p-10 md:p-16 flex flex-col items-center justify-center gap-3 text-center">
+        <span class="material-symbols-outlined text-3xl text-outline">description</span>
+        <p class="font-mono text-label-md uppercase tracking-wider text-secondary">
+          La vista previa aparecerá aquí
+        </p>
+      </div>
     </section>
 
     <!-- SECCIÓN 4: BARRA DE ACCIONES FINALES INFERIOR -->

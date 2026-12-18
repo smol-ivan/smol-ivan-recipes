@@ -1,18 +1,17 @@
 ---
-import type { RecipeNutrition as NutritionType } from '../types/recipe';
+import type { RecipeNutrition } from '../types/recipe';
 
 interface Props {
-  nutrition: NutritionType;
+  nutrition: RecipeNutrition;
 }
 
-const { nutrition } = Astro.props;
+// The API computes the nutrition (total and per serving). Only the macro bar's split is
+// derived here, from the grams it returns: 4 kcal/g protein and carbs, 9 kcal/g fat.
+const { total, per_serving: serving } = Astro.props.nutrition;
 
-// Cálculos derivados (no se guardan en el frontmatter)
-const vdrPercentage = Math.round((nutrition.kcal / 2000) * 100);
-
-const proteinKcal = nutrition.protein_g * 4;
-const carbsKcal = nutrition.carbs_g * 4;
-const fatKcal = nutrition.fat_g * 9;
+const proteinKcal = serving.protein_g * 4;
+const carbsKcal = serving.carbs_g * 4;
+const fatKcal = serving.fat_g * 9;
 const totalMacroKcal = proteinKcal + carbsKcal + fatKcal || 1;
 
 const proteinPct = Math.round((proteinKcal / totalMacroKcal) * 100);
@@ -31,13 +30,15 @@ const fatPct = Math.max(0, 100 - proteinPct - carbsPct);
     </div>
     <div class="flex items-baseline gap-2">
       <span class="font-mono text-headline-xl text-primary font-bold tracking-tight">
-        {nutrition.kcal}
+        {serving.kcal}
       </span>
       <span class="font-mono text-label-md text-secondary uppercase">kcal</span>
     </div>
     <div class="pt-2 border-t border-surface-container flex items-center justify-between font-mono text-label-sm text-outline">
-      <span>Por porción estandarizada</span>
-      <span class="text-primary font-medium">~{vdrPercentage}% VDR</span>
+      <span>Por porción</span>
+      <span>
+        Receta completa: <span class="text-primary font-medium">{total.kcal} kcal</span>
+      </span>
     </div>
   </div>
 
@@ -52,19 +53,17 @@ const fatPct = Math.max(0, 100 - proteinPct - carbsPct);
 
     <div class="flex items-center justify-between gap-3 py-0.5">
       <div class="flex flex-col">
-        <span class="font-mono text-headline-md text-primary font-bold">
-          {nutrition.protein_g}g
-        </span>
+        <span class="font-mono text-headline-md text-primary font-bold">{serving.protein_g}g</span>
         <span class="font-mono text-label-sm text-secondary uppercase">Proteína</span>
       </div>
       <span class="text-outline-variant">·</span>
       <div class="flex flex-col">
-        <span class="font-mono text-headline-md text-primary font-bold">{nutrition.carbs_g}g</span>
+        <span class="font-mono text-headline-md text-primary font-bold">{serving.carbs_g}g</span>
         <span class="font-mono text-label-sm text-secondary uppercase">Carbos</span>
       </div>
       <span class="text-outline-variant">·</span>
       <div class="flex flex-col">
-        <span class="font-mono text-headline-md text-primary font-bold">{nutrition.fat_g}g</span>
+        <span class="font-mono text-headline-md text-primary font-bold">{serving.fat_g}g</span>
         <span class="font-mono text-label-sm text-secondary uppercase">Grasa</span>
       </div>
     </div>

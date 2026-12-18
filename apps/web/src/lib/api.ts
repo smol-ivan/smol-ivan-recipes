@@ -3,10 +3,7 @@
  * The base URL comes from the API_URL environment variable (see .env.example).
  */
 import { API_URL } from 'astro:env/server';
-import type { components } from '../types/api.gen';
-
-type RecipeSummary = components['schemas']['RecipeSummary'];
-type RecipeDetail = components['schemas']['RecipeDetail'];
+import type { RecipeDetail, RecipeSummary } from '../types/recipe';
 
 export class ApiError extends Error {
   constructor(
