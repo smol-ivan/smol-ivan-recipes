@@ -1,0 +1,47 @@
+# Local stack: Postgres + API. Run `docker compose up --build` from the repository root.
+# The credentials below are for local development only.
+
+x-api-env: &api-env
+  DATABASE_URL: postgresql+asyncpg://recipes:recipes@db:5432/recipes
+  LOG_LEVEL: INFO
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: recipes
+      POSTGRES_PASSWORD: recipes
+      POSTGRES_DB: recipes
+    ports:
+      - '5432:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U recipes -d recipes']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  # Applies migrations once and exits, like the CI step will in production.
+  migrate:
+    build: ./services/api
+    image: smol-ivan-recipes-api
+    command: ['alembic', 'upgrade', 'head']
+    environment: *api-env
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build: ./services/api
+    image: smol-ivan-recipes-api
+    environment: *api-env
+    ports:
+      - '8000:8000'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:
