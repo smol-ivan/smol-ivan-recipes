@@ -22,6 +22,10 @@ class Settings(BaseSettings):
 
     log_level: str = "INFO"
 
+    # Deployment environment. "production" makes development-only tools, such as the seed,
+    # refuse to run.
+    app_env: str = "development"
+
     @field_validator("database_url", mode="before")
     @classmethod
     def use_asyncpg_driver(cls, value: object) -> object:

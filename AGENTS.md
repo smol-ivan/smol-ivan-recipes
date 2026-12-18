@@ -28,6 +28,9 @@ Run these from the repository root:
 Run all three of `pnpm lint`, `pnpm check` and `pnpm build` before you consider a task done; CI
 runs the same steps.
 
+Always check the exit code of every command; never pipe the output of a check through `tail` or
+`head`.
+
 ## Conventions
 
 - **Conventional Commits** (`feat:`, `fix:`, `chore:`, `docs:`, `ci:`, `refactor:`, `test:`,
@@ -38,6 +41,7 @@ runs the same steps.
 - **Update the plan when you finish:** tick the task in `docs/PLAN.md` and record any new decision
   in its "Decisiones" table.
 - A lefthook pre-commit hook runs Prettier and ESLint on staged files. Don't bypass it.
+- Fetch main branch to check if is merged already
 
 ## Development
 
