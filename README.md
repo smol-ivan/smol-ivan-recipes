@@ -8,8 +8,8 @@ practices.
 
 > **Status:** early stage. The API (FastAPI + Postgres) has the data model, computed nutrition
 > and CRUD endpoints, without authentication yet. The Astro frontend is a static site built from
-> the API's published recipes; editing from the UI and cloud infrastructure come later (see
-> [Roadmap](#roadmap)).
+> the API's published recipes, plus local admin pages to create and edit them; authentication and
+> cloud infrastructure come later (see [Roadmap](#roadmap)).
 
 ## Ecosystem
 
@@ -108,11 +108,18 @@ on each request in the dev server). Start the API and load the seed first (see a
 
 ```sh
 pnpm install
-cp apps/web/.env.example apps/web/.env   # API_URL=http://localhost:8000
+cp apps/web/.env.example apps/web/.env   # API_URL and PUBLIC_API_URL
 pnpm dev                                 # Astro dev server on http://localhost:4321
 ```
 
-`API_URL` is required; a missing or malformed value stops the build with a clear error.
+`API_URL` (the API for the build) and `PUBLIC_API_URL` (the API as the browser reaches it) are
+required; a missing or malformed value stops the build with a clear error.
+
+The private tools live under `/admin`, and no public page links to them: the recipe list with
+drafts, the editor (`/admin/editar`, or `/admin/editar?slug=...` to edit) and the mock of the AI
+ingestion. They are Preact islands that call the API from the browser, so the API must allow the
+dev server's origin in `CORS_ORIGINS` (Docker Compose does). Saved changes reach the public pages
+on the next build.
 
 The TypeScript types for the API (`apps/web/src/types/api.gen.ts`) are generated from its OpenAPI
 schema with [openapi-typescript](https://openapi-ts.dev/). Regenerate and commit them whenever the
@@ -165,20 +172,27 @@ settings from environment variables (pydantic-settings). It is designed to run o
 and the connection pool is small with a configurable connect timeout, so a serverless database
 has time to wake up.
 
-| Endpoint                  | Description                                                    |
-| ------------------------- | -------------------------------------------------------------- |
-| `GET /health`             | `200` if the API can reach the database, `503` if not          |
-| `GET /recipes`            | Published recipes; filters `category`, `role`, `tag`, `status` |
-| `GET /recipes/{slug}`     | One recipe with its nutrition, total and per serving           |
-| `POST /recipes`           | Create a recipe                                                |
-| `PATCH /recipes/{slug}`   | Update a recipe; a list field replaces the whole list          |
-| `DELETE /recipes/{slug}`  | Delete a recipe                                                |
-| `GET /ingredients?q=`     | Search ingredients by name or alias, ignoring case and accents |
-| `POST /ingredients`       | Create an ingredient with nutrients per 100 g                  |
-| `PATCH /ingredients/{id}` | Update an ingredient                                           |
-| `GET /docs`               | Interactive OpenAPI docs (Swagger UI)                          |
+| Endpoint                          | Description                                                    |
+| --------------------------------- | -------------------------------------------------------------- |
+| `GET /health`                     | `200` if the API can reach the database, `503` if not          |
+| `GET /recipes`                    | Published recipes; filters `category`, `role`, `tag`, `status` |
+| `GET /recipes/{slug}`             | One recipe with its nutrition, total and per serving           |
+| `POST /recipes`                   | Create a recipe                                                |
+| `PATCH /recipes/{slug}`           | Update a recipe; a list field replaces the whole list          |
+| `DELETE /recipes/{slug}`          | Delete a recipe                                                |
+| `POST /recipes/nutrition-preview` | Nutrition of unsaved ingredients, for live feedback            |
+| `GET /ingredients?q=`             | Search ingredients by name or alias, ignoring case and accents |
+| `POST /ingredients`               | Create an ingredient with nutrients per 100 g                  |
+| `PATCH /ingredients/{id}`         | Update an ingredient                                           |
+| `GET /docs`                       | Interactive OpenAPI docs (Swagger UI)                          |
 
-There is no authentication yet (Phase 2): every endpoint, writes included, is open. Run the API
+`status` may be repeated to list several at once (`?status=draft&status=published`); without
+it, only published recipes are listed. An ingredient line sends `quantity_g`, or
+`display_quantity` and `display_unit` for the API to convert to grams with the ingredient's unit
+conversions or density; a unit it cannot convert gets a `422` that names the ingredient and the
+unit.
+
+There is no authentication yet (Phase 4): every endpoint, writes included, is open. Run the API
 only locally until then.
 
 Nutrition is never stored: it is computed on each request from the ingredients' nutrients per
@@ -215,6 +229,7 @@ All settings come from environment variables (a local `.env` file is also read).
 | `DB_USE_NULL_POOL`   | `false`       | Open one connection per request instead of pooling                |
 | `LOG_LEVEL`          | `INFO`        | Python log level                                                  |
 | `APP_ENV`            | `development` | Deployment environment; `production` makes the seed refuse to run |
+| `CORS_ORIGINS`       | empty         | Browser origins allowed to call the API, comma separated          |
 
 ### Checks and tests
 

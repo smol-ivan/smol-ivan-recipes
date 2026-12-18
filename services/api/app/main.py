@@ -29,7 +29,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version="0.1.0",
         description=(
             "Recipes, ingredients and computed nutrition. There is no authentication yet "
-            "(planned for Phase 2): every endpoint, including writes, is open."
+            "(planned for Phase 4): every endpoint, including writes, is open."
         ),
         lifespan=lifespan,
     )
