@@ -3,19 +3,6 @@
 from typing import Any
 
 import httpx
-import pytest
-
-from tests.test_ingredients_api import GARLIC, SALMON, SOY_SAUCE
-
-
-@pytest.fixture
-async def ingredient_ids(client: httpx.AsyncClient) -> dict[str, int]:
-    ids: dict[str, int] = {}
-    for body in (SALMON, GARLIC, SOY_SAUCE):
-        response = await client.post("/ingredients", json=body)
-        assert response.status_code == 201, response.text
-        ids[body["name"]] = response.json()["id"]
-    return ids
 
 
 def _recipe(ids: dict[str, int], **overrides: Any) -> dict[str, Any]:
@@ -346,6 +333,7 @@ async def test_openapi_documents_the_endpoints(client: httpx.AsyncClient) -> Non
     paths = schema["paths"]
     assert set(paths["/recipes"]) == {"get", "post"}
     assert set(paths["/recipes/{slug}"]) == {"get", "patch", "delete"}
+    assert set(paths["/recipes/nutrition-preview"]) == {"post"}
     assert set(paths["/ingredients"]) == {"get", "post"}
     assert set(paths["/ingredients/{ingredient_id}"]) == {"patch"}
     nutrition = schema["components"]["schemas"]["NutritionValues"]["properties"]

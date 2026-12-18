@@ -1,4 +1,5 @@
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
+from decimal import Decimal
 
 from sqlalchemy import delete, exists, func, select
 from sqlalchemy.exc import IntegrityError
@@ -15,9 +16,11 @@ from app.models import (
     Tag,
 )
 from app.models.enums import RecipeCategory, RecipeRole, RecipeStatus
-from app.nutrition import IngredientLine, Nutrients, calculate
-from app.repositories import ConflictError, InvalidReferenceError
+from app.nutrition import IngredientLine, Nutrients, RecipeNutrition, calculate
+from app.repositories import ConflictError, InvalidReferenceError, UnitConversionFailed
 from app.schemas.recipe import (
+    NutritionPreview,
+    NutritionPreviewIn,
     NutritionValues,
     RecipeCreate,
     RecipeDetail,
@@ -31,6 +34,7 @@ from app.schemas.recipe import (
     StepIn,
     StepRead,
 )
+from app.units import UnitConversionError, to_grams
 
 _LIST_FIELDS = ("tags", "ingredients", "steps", "notes")
 
@@ -86,11 +90,11 @@ async def get_recipe(session: AsyncSession, slug: str) -> Recipe | None:
 
 async def create_recipe(session: AsyncSession, data: RecipeCreate) -> Recipe:
     await _ensure_slug_is_free(session, data.slug)
-    await _ensure_ingredients_exist(session, data.ingredients)
+    lines = await resolve_ingredient_lines(session, data.ingredients)
 
     recipe = Recipe(**data.model_dump(exclude=set(_LIST_FIELDS)))
     recipe.tags = await resolve_tags(session, data.tags)
-    recipe.ingredients = _ingredient_rows(data.ingredients)
+    recipe.ingredients = _ingredient_rows(lines)
     recipe.steps = _step_rows(data.steps)
     recipe.notes = _note_rows(data.notes)
     session.add(recipe)
@@ -104,8 +108,9 @@ async def update_recipe(session: AsyncSession, recipe: Recipe, data: RecipeUpdat
     changes = data.model_dump(exclude_unset=True, exclude=set(_LIST_FIELDS))
     if "slug" in changes and changes["slug"] != recipe.slug:
         await _ensure_slug_is_free(session, changes["slug"])
+    lines = None
     if data.ingredients is not None:
-        await _ensure_ingredients_exist(session, data.ingredients)
+        lines = await resolve_ingredient_lines(session, data.ingredients)
 
     for field, value in changes.items():
         setattr(recipe, field, value)
@@ -124,8 +129,8 @@ async def update_recipe(session: AsyncSession, recipe: Recipe, data: RecipeUpdat
     if data.notes is not None:
         recipe.notes = []
     await session.flush()
-    if data.ingredients is not None:
-        recipe.ingredients = _ingredient_rows(data.ingredients)
+    if lines is not None:
+        recipe.ingredients = _ingredient_rows(lines)
     if data.steps is not None:
         recipe.steps = _step_rows(data.steps)
     if data.notes is not None:
@@ -162,6 +167,79 @@ async def resolve_tags(session: AsyncSession, names: list[str]) -> list[Tag]:
             session.add(tag)
         tags.append(tag)
     return tags
+
+
+async def preview_nutrition(session: AsyncSession, data: NutritionPreviewIn) -> NutritionPreview:
+    """Nutrition of unsaved ingredient lines, computed as for a saved recipe. Writes nothing."""
+    lines = await resolve_ingredient_lines(session, data.ingredients)
+    nutrition = calculate(
+        (
+            IngredientLine(
+                quantity_g=line.quantity_g,
+                per_100g=nutrients_of(line.ingredient),
+                optional=line.item.optional,
+                discarded=line.item.discarded,
+            )
+            for line in lines
+        ),
+        data.servings,
+    )
+    return NutritionPreview(
+        quantities_g=[line.quantity_g for line in lines], nutrition=_nutrition_read(nutrition)
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class ResolvedLine:
+    """An ingredient line with its ingredient loaded and its amount in grams."""
+
+    item: RecipeIngredientIn
+    ingredient: Ingredient
+    quantity_g: Decimal
+
+
+async def resolve_ingredient_lines(
+    session: AsyncSession, items: list[RecipeIngredientIn]
+) -> list[ResolvedLine]:
+    """Load each line's ingredient and work out its grams: ``quantity_g`` when given, otherwise
+    ``display_quantity`` in ``display_unit`` converted with :func:`to_grams`.
+
+    Raises :class:`InvalidReferenceError` for unknown ingredient ids and
+    :class:`UnitConversionFailed` for the first line whose unit cannot be converted.
+    """
+    wanted = {item.ingredient_id for item in items}
+    found: dict[int, Ingredient] = {}
+    if wanted:
+        rows = await session.scalars(select(Ingredient).where(Ingredient.id.in_(wanted)))
+        found = {ingredient.id: ingredient for ingredient in rows}
+    missing = sorted(wanted - found.keys())
+    if missing:
+        raise InvalidReferenceError(f"Unknown ingredient ids: {missing}")
+
+    lines: list[ResolvedLine] = []
+    for index, item in enumerate(items):
+        ingredient = found[item.ingredient_id]
+        quantity_g = item.quantity_g
+        if quantity_g is None:
+            # The schema guarantees both display fields when quantity_g is missing.
+            assert item.display_quantity is not None and item.display_unit is not None
+            try:
+                quantity_g = to_grams(
+                    item.display_quantity,
+                    item.display_unit,
+                    conversions={c.unit: c.grams for c in ingredient.unit_conversions},
+                    density_g_per_ml=ingredient.density_g_per_ml,
+                )
+            except UnitConversionError as error:
+                raise UnitConversionFailed(
+                    index=index,
+                    ingredient_id=ingredient.id,
+                    ingredient_name=ingredient.name,
+                    unit=item.display_unit,
+                    reason=str(error),
+                ) from error
+        lines.append(ResolvedLine(item, ingredient, quantity_g))
+    return lines
 
 
 # --- Responses -----------------------------------------------------------------------------
@@ -225,10 +303,14 @@ def to_detail(recipe: Recipe) -> RecipeDetail:
             )
             for note in recipe.notes
         ],
-        nutrition=RecipeNutritionRead(
-            total=NutritionValues(**asdict(nutrition.total)),
-            per_serving=NutritionValues(**asdict(nutrition.per_serving)),
-        ),
+        nutrition=_nutrition_read(nutrition),
+    )
+
+
+def _nutrition_read(nutrition: RecipeNutrition) -> RecipeNutritionRead:
+    return RecipeNutritionRead(
+        total=NutritionValues(**asdict(nutrition.total)),
+        per_serving=NutritionValues(**asdict(nutrition.per_serving)),
     )
 
 
@@ -255,8 +337,13 @@ def _summary_fields(recipe: Recipe) -> dict[str, object]:
 # --- Helpers -------------------------------------------------------------------------------
 
 
-def _ingredient_rows(items: list[RecipeIngredientIn]) -> list[RecipeIngredient]:
-    return [RecipeIngredient(position=i, **item.model_dump()) for i, item in enumerate(items)]
+def _ingredient_rows(lines: list[ResolvedLine]) -> list[RecipeIngredient]:
+    return [
+        RecipeIngredient(
+            position=i, **line.item.model_dump(exclude={"quantity_g"}), quantity_g=line.quantity_g
+        )
+        for i, line in enumerate(lines)
+    ]
 
 
 def _step_rows(items: list[StepIn]) -> list[Step]:
@@ -270,16 +357,6 @@ def _note_rows(items: list[RecipeNoteIn]) -> list[RecipeNote]:
 async def _ensure_slug_is_free(session: AsyncSession, slug: str) -> None:
     if await session.scalar(select(exists().where(Recipe.slug == slug))):
         raise ConflictError(f"A recipe with slug {slug!r} already exists")
-
-
-async def _ensure_ingredients_exist(session: AsyncSession, items: list[RecipeIngredientIn]) -> None:
-    wanted = {item.ingredient_id for item in items}
-    if not wanted:
-        return
-    found = set(await session.scalars(select(Ingredient.id).where(Ingredient.id.in_(wanted))))
-    missing = sorted(wanted - found)
-    if missing:
-        raise InvalidReferenceError(f"Unknown ingredient ids: {missing}")
 
 
 async def _commit(session: AsyncSession) -> None:
