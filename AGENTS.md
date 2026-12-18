@@ -28,6 +28,9 @@ Run these from the repository root:
 Run all three of `pnpm lint`, `pnpm check` and `pnpm build` before you consider a task done; CI
 runs the same steps.
 
+Always check the exit code of every command; never pipe the output of a check through `tail` or
+`head`.
+
 ## Conventions
 
 - **Conventional Commits** (`feat:`, `fix:`, `chore:`, `docs:`, `ci:`, `refactor:`, `test:`,
