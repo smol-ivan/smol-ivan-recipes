@@ -44,34 +44,6 @@ const currentPath = Astro.url.pathname;
 
     <!-- Astro View Transitions -->
     <ClientRouter />
-
-    <!-- Detección y sincronización de Modo Administrador -->
-    <script is:inline>
-      function initAdminState() {
-        const urlParams = new URLSearchParams(window.location.search);
-        const isAdminQuery = urlParams.get('admin');
-
-        if (isAdminQuery === 'true') {
-          localStorage.setItem('isAdmin', 'true');
-          document.cookie = 'admin=true; path=/; max-age=86400';
-          document.documentElement.setAttribute('data-admin-mode', 'true');
-        } else if (isAdminQuery === 'false') {
-          localStorage.removeItem('isAdmin');
-          document.cookie = 'admin=; path=/; max-age=0';
-          document.documentElement.removeAttribute('data-admin-mode');
-        } else {
-          const hasStorage = localStorage.getItem('isAdmin') === 'true';
-          const hasCookie = document.cookie.split('; ').some((row) => row.startsWith('admin=true'));
-          if (hasStorage || hasCookie) {
-            document.documentElement.setAttribute('data-admin-mode', 'true');
-          } else {
-            document.documentElement.removeAttribute('data-admin-mode');
-          }
-        }
-      }
-      initAdminState();
-      document.addEventListener('astro:page-load', initAdminState);
-    </script>
   </head>
   <body class="bg-background text-on-background min-h-screen font-sans antialiased flex flex-col selection:bg-primary selection:text-surface-container-lowest">
     <Navbar currentPath={currentPath} />

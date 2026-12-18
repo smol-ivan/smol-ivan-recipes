@@ -23,7 +23,7 @@ import PublicLayout from '../../layouts/PublicLayout.astro';
           VOLVER AL ARCHIVO
         </a>
         <span class="text-outline-variant">/</span>
-        <a class="hover:text-primary transition-colors" href="/?admin=true">
+        <a class="hover:text-primary transition-colors" href="/admin">
           GESTIÓN DE ARCHIVO
         </a>
         <span class="text-outline-variant">/</span>
@@ -164,17 +164,16 @@ Preparación: secar la piel del salmón con papel absorbente 15 min antes. Mezcl
           </span>
         </div>
 
-        <button
-          type="button"
-          onclick="alert('Editor manual de metadatos abierto.');"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 border border-outline font-mono text-label-sm text-on-surface rounded hover:bg-surface-container-lowest transition-colors uppercase cursor-pointer"
+        <a
+          href="/admin/editar"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 border border-outline font-mono text-label-sm text-on-surface rounded hover:bg-surface-container-lowest transition-colors uppercase"
         >
           <span class="material-symbols-outlined text-sm">edit</span>
-          EDITAR METADATOS MANUALMENTE
-        </button>
+          CAPTURAR A MANO
+        </a>
       </div>
 
-      <!-- Vista previa: se rehace en la Fase 2 (parte B) y en la ingesta (Fase 5) -->
+      <!-- Vista previa: se conecta en la ingesta con IA (Fase 5) -->
       <div class="bg-surface-container-lowest border border-dashed border-outline-variant rounded-lg p-10 md:p-16 flex flex-col items-center justify-center gap-3 text-center">
         <span class="material-symbols-outlined text-3xl text-outline">description</span>
         <p class="font-mono text-label-md uppercase tracking-wider text-secondary">
@@ -187,22 +186,22 @@ Preparación: secar la piel del salmón con papel absorbente 15 min antes. Mezcl
     <footer class="sticky bottom-4 z-20 bg-surface-container-lowest/95 backdrop-blur-md border border-outline-variant rounded-lg p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-lg">
       <div class="flex items-center gap-2 font-mono text-label-sm text-secondary">
         <span class="size-2 rounded-full bg-emerald-500"></span>
-        <span>Estado: normalizado por IA · Listo para publicación inmediata</span>
+        <span>Maqueta: la ingesta con IA se conecta en la Fase 5</span>
       </div>
 
       <div class="flex items-center justify-end gap-3 w-full sm:w-auto">
-        <button
-          id="discard-btn"
-          type="button"
-          class="px-5 py-2.5 font-mono text-label-sm text-secondary hover:text-on-surface border border-transparent hover:border-outline-variant rounded transition-all uppercase cursor-pointer"
+        <a
+          href="/admin"
+          class="px-5 py-2.5 font-mono text-label-sm text-secondary hover:text-on-surface border border-transparent hover:border-outline-variant rounded transition-all uppercase"
         >
           DESCARTAR BORRADOR
-        </button>
+        </a>
 
         <button
-          id="save-btn"
           type="button"
-          class="inline-flex items-center gap-2 px-6 py-2.5 bg-primary text-on-primary font-mono text-label-sm font-bold tracking-wider rounded hover:opacity-90 active:scale-[0.99] transition-all uppercase shadow cursor-pointer"
+          disabled
+          title="Se conecta en la Fase 5"
+          class="inline-flex items-center gap-2 px-6 py-2.5 bg-primary text-on-primary font-mono text-label-sm font-bold tracking-wider rounded transition-all uppercase shadow disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <span>GUARDAR RECETA EN EL ARCHIVO</span>
           <span class="material-symbols-outlined text-sm">arrow_forward</span>
@@ -223,8 +222,6 @@ Preparación: secar la piel del salmón con papel absorbente 15 min antes. Mezcl
     const imageContainer = document.getElementById('image-input-container');
     const processBtn = document.getElementById('process-btn');
     const processStatus = document.getElementById('process-status');
-    const saveBtn = document.getElementById('save-btn');
-    const discardBtn = document.getElementById('discard-btn');
 
     // Contador de caracteres
     if (textarea && charCount) {
@@ -285,21 +282,6 @@ Preparación: secar la piel del salmón con papel absorbente 15 min antes. Mezcl
         const previewSection = document.getElementById('preview-section');
         previewSection?.scrollIntoView({ behavior: 'smooth' });
       }, 700);
-    });
-
-    // Guardar receta en el catálogo
-    saveBtn?.addEventListener('click', () => {
-      alert('¡Receta guardada exitosamente en el archivo personal!');
-      window.location.href = '/?admin=true';
-    });
-
-    // Descartar borrador
-    discardBtn?.addEventListener('click', () => {
-      if (
-        confirm('¿Deseas descartar este borrador? Se perderán las modificaciones no guardadas.')
-      ) {
-        window.location.href = '/?admin=true';
-      }
     });
   }
 

@@ -10,7 +10,8 @@ const pagesToCapture = [
   { name: 'home', path: '/' },
   { name: 'login', path: '/login' },
   { name: 'admin', path: '/admin' },
-  { name: 'recetas-nueva', path: '/recetas/nueva' },
+  { name: 'admin-editar-nueva', path: '/admin/editar' },
+  { name: 'admin-ingesta', path: '/admin/ingesta' },
 ];
 
 async function capture(page: Page, projectName: string, name: string, urlPath: string) {
@@ -41,7 +42,7 @@ test.describe('Capturas de pantalla del sitio', () => {
       .evaluateAll((links) => links.map((link) => link.getAttribute('href') ?? ''));
     const slugs = [...new Set(hrefs)]
       .map((href) => href.replace(/^\/recetas\//, '').replace(/\/$/, ''))
-      .filter((slug) => slug && slug !== 'nueva');
+      .filter(Boolean);
 
     for (const slug of slugs) {
       await capture(page, testInfo.project.name, `receta-${slug}`, `/recetas/${slug}`);
