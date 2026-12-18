@@ -6,9 +6,10 @@ social media or screenshots) and meal-prep support.
 It is also a portfolio project: the focus is on architecture, AWS infrastructure and engineering
 practices.
 
-> **Status:** early stage. The frontend is a static Astro prototype backed by mock data. The API
-> skeleton (FastAPI + Postgres) is in place, without a data model yet. Cloud infrastructure comes
-> later (see [Roadmap](#roadmap)).
+> **Status:** early stage. The API (FastAPI + Postgres) has the data model, computed nutrition
+> and CRUD endpoints, without authentication yet. The Astro frontend is a static site built from
+> the API's published recipes; editing from the UI and cloud infrastructure come later (see
+> [Roadmap](#roadmap)).
 
 ## Ecosystem
 
@@ -102,9 +103,23 @@ docker compose run --rm api python -m app.seed
 
 ### Frontend
 
+The public pages are static: Astro fetches the published recipes from the API when it builds (and
+on each request in the dev server). Start the API and load the seed first (see above).
+
 ```sh
 pnpm install
-pnpm dev        # Astro dev server on http://localhost:4321
+cp apps/web/.env.example apps/web/.env   # API_URL=http://localhost:8000
+pnpm dev                                 # Astro dev server on http://localhost:4321
+```
+
+`API_URL` is required; a missing or malformed value stops the build with a clear error.
+
+The TypeScript types for the API (`apps/web/src/types/api.gen.ts`) are generated from its OpenAPI
+schema with [openapi-typescript](https://openapi-ts.dev/). Regenerate and commit them whenever the
+API changes, with the API running:
+
+```sh
+pnpm --filter ./apps/web gen:api-types
 ```
 
 Other commands, all run from the repository root:
@@ -193,8 +208,9 @@ uv run pytest
 
 New migrations: `uv run alembic revision --autogenerate -m "describe the change"`.
 
-CI runs the web job only when the frontend or root tooling changes, and the API job only when
-`services/api` changes.
+CI runs the web job when the frontend, root tooling or the API changes, and the API job only when
+`services/api` changes. The web job starts Postgres and the API with the seed data, fails if
+`api.gen.ts` is out of date, and then lints, type-checks and builds the site.
 
 ## Roadmap
 
