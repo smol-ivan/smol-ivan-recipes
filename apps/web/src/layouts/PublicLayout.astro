@@ -3,6 +3,9 @@ import { ClientRouter } from 'astro:transitions';
 import Navbar from '../components/Navbar.astro';
 import '../styles/global.css';
 
+// Year of the build (the site is static).
+const year = new Date().getFullYear();
+
 interface Props {
   title?: string;
   description?: string;
@@ -78,7 +81,7 @@ const currentPath = Astro.url.pathname;
     </div>
 
     <footer class="mt-16 pt-6 pb-12 border-t border-surface-container text-center font-mono text-label-sm text-outline tracking-widest uppercase">
-      RECETARIO PERSONAL · EDICIÓN DIGITAL MINIMALISTA · 2025
+      RECETARIO PERSONAL · EDICIÓN DIGITAL MINIMALISTA · {year}
     </footer>
   </body>
 </html>

@@ -29,3 +29,6 @@ pnpm-debug.log*
 # playwright
 test-results/
 playwright-report/
+
+# screenshot runs (apps/web/e2e/screenshots.spec.ts)
+screenshots/

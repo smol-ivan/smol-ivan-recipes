@@ -2,12 +2,25 @@
 import PublicLayout from '../layouts/PublicLayout.astro';
 import CategoryTabs from '../components/CategoryTabs.astro';
 import RecipeCard from '../components/RecipeCard.astro';
-import { mockRecipes, recipeCategories } from '../data/mockRecipes';
+import type { CategoryItem } from '../components/CategoryTabs.astro';
+import { listRecipes } from '../lib/api';
+import { categoryLabels } from '../lib/labels';
+import type { RecipeCategory } from '../types/recipe';
 
-// TODO: Reemplazar los datos mock con Content Collections:
-// import { getCollection } from 'astro:content';
-// const recipes = await getCollection('recipes');
-const recipes = mockRecipes;
+// Built statically: the API returns only published recipes (D34).
+const recipes = await listRecipes();
+
+// One tab per category that has recipes, in the order of categoryLabels.
+const counts = new Map<RecipeCategory, number>();
+for (const recipe of recipes) {
+  counts.set(recipe.category, (counts.get(recipe.category) ?? 0) + 1);
+}
+const categories: CategoryItem[] = [
+  { key: 'all', label: 'Todas', count: recipes.length },
+  ...(Object.keys(categoryLabels) as RecipeCategory[])
+    .filter((key) => counts.has(key))
+    .map((key) => ({ key, label: categoryLabels[key], count: counts.get(key) ?? 0 })),
+];
 ---
 
 <PublicLayout title="RECETARIO — Archivo Culinario Minimalista">
@@ -19,7 +32,7 @@ const recipes = mockRecipes;
           <div class="inline-flex items-center gap-2 mb-3">
             <span class="size-1.5 rounded-full bg-primary inline-block"></span>
             <span class="font-mono text-label-sm uppercase tracking-widest text-outline">
-              Archivo Personal Vol. 04
+              Archivo personal
             </span>
           </div>
           <h1 class="font-mono text-headline-xl text-on-surface font-normal tracking-tight">
@@ -31,12 +44,7 @@ const recipes = mockRecipes;
         <div class="flex flex-wrap items-center gap-4 sm:gap-6 font-mono text-body-sm text-outline">
           <div class="flex items-center gap-2">
             <span class="text-on-surface font-medium">{recipes.length}</span>
-            <span>recetas registradas</span>
-          </div>
-          <span class="text-outline-variant">/</span>
-          <div class="flex items-center gap-1.5">
-            <span class="size-2 rounded-full bg-secondary inline-block animate-pulse"></span>
-            <span class="text-label-sm">Invierno 2025</span>
+            <span>{recipes.length === 1 ? 'receta registrada' : 'recetas registradas'}</span>
           </div>
 
           <!-- Botón de nueva receta en modo administrador -->
@@ -51,7 +59,7 @@ const recipes = mockRecipes;
       </div>
 
       <!-- Filtro interactivo de categorías -->
-      <CategoryTabs categories={recipeCategories} activeCategory="Todas" />
+      <CategoryTabs categories={categories} />
     </section>
 
     <!-- Grilla de recetas -->
@@ -59,71 +67,11 @@ const recipes = mockRecipes;
       {recipes.map((recipe) => (
         <RecipeCard recipe={recipe} />
       ))}
-    </section>
-
-    <!-- Paginación editorial -->
-    <section class="mt-16 pt-8 border-t border-surface-container flex flex-col sm:flex-row items-center justify-between gap-4 font-mono text-label-sm text-outline">
-      <div>
-        <span>Página 01 de 04 — Mostrando {recipes.length} de 24 recetas</span>
-      </div>
-
-      <div class="flex items-center gap-1">
-        <button
-          type="button"
-          aria-label="Página anterior"
-          disabled
-          class="size-8 flex items-center justify-center rounded border border-outline-variant text-on-surface opacity-50 cursor-not-allowed"
-        >
-          <svg
-            class="size-4"
-            fill="currentColor"
-            viewBox="0 0 256 256"
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            <path d="M165.66,202.34a8,8,0,0,1-11.32,11.32l-80-80a8,8,0,0,1,0-11.32l80-80a8,8,0,0,1,11.32,11.32L91.31,128Z"></path>
-          </svg>
-        </button>
-
-        <button
-          type="button"
-          class="size-8 flex items-center justify-center rounded bg-primary text-on-primary font-bold"
-        >
-          1
-        </button>
-        <button
-          type="button"
-          class="size-8 flex items-center justify-center rounded border border-outline-variant text-on-surface hover:border-on-surface transition-colors"
-        >
-          2
-        </button>
-        <button
-          type="button"
-          class="size-8 flex items-center justify-center rounded border border-outline-variant text-on-surface hover:border-on-surface transition-colors"
-        >
-          3
-        </button>
-        <button
-          type="button"
-          class="size-8 flex items-center justify-center rounded border border-outline-variant text-on-surface hover:border-on-surface transition-colors"
-        >
-          4
-        </button>
-
-        <button
-          type="button"
-          aria-label="Página siguiente"
-          class="size-8 flex items-center justify-center rounded border border-outline-variant text-on-surface hover:border-on-surface transition-colors"
-        >
-          <svg
-            class="size-4"
-            fill="currentColor"
-            viewBox="0 0 256 256"
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            <path d="M181.66,133.66l-80,80a8,8,0,0,1-11.32-11.32L164.69,128,90.34,53.66a8,8,0,0,1,11.32-11.32l80,80A8,8,0,0,1,181.66,133.66Z"></path>
-          </svg>
-        </button>
-      </div>
+      {recipes.length === 0 && (
+        <p class="col-span-full font-mono text-body-sm text-outline">
+          Todavía no hay recetas publicadas.
+        </p>
+      )}
     </section>
   </main>
 </PublicLayout>

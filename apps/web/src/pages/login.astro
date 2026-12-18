@@ -1,6 +1,9 @@
 ---
 import { ClientRouter } from 'astro:transitions';
 import '../styles/global.css';
+
+// Year of the build (the site is static).
+const year = new Date().getFullYear();
 ---
 
 <!doctype html>
@@ -101,7 +104,7 @@ import '../styles/global.css';
       <!-- Pie exterior y enlace discreto de retorno -->
       <div class="mt-6 text-center space-y-2">
         <div class="text-label-sm tracking-widest text-outline uppercase">
-          EDICIÓN DIGITAL MINIMALISTA · 2025
+          EDICIÓN DIGITAL MINIMALISTA · {year}
         </div>
         <div>
           <a

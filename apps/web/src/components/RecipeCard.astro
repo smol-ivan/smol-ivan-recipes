@@ -1,12 +1,13 @@
 ---
-import type { Recipe } from '../types/recipe';
+import type { RecipeSummary } from '../types/recipe';
+import { categoryLabels } from '../lib/labels';
 
 interface Props {
-  recipe: Recipe;
+  recipe: RecipeSummary;
 }
 
 const { recipe } = Astro.props;
-const totalTime = recipe.time.prep_min + recipe.time.cook_min;
+const totalTime = recipe.prep_min + recipe.cook_min;
 ---
 
 <article
@@ -17,16 +18,18 @@ const totalTime = recipe.time.prep_min + recipe.time.cook_min;
   <a href={`/recetas/${recipe.slug}`} class="flex flex-col flex-1">
     <!-- Image container with category badge -->
     <div class="relative w-full aspect-[4/3] overflow-hidden rounded bg-surface-container-low mb-3">
-      <img
-        src={recipe.image.src}
-        alt={recipe.image.caption || recipe.title}
-        loading="lazy"
-        decoding="async"
-        style={`view-transition-name: recipe-img-${recipe.slug};`}
-        class="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
-      />
+      {recipe.image_url && (
+        <img
+          src={recipe.image_url}
+          alt={recipe.title}
+          loading="lazy"
+          decoding="async"
+          style={`view-transition-name: recipe-img-${recipe.slug};`}
+          class="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
+        />
+      )}
       <span class="absolute top-2.5 left-2.5 bg-surface-container-lowest/90 backdrop-blur-sm px-2 py-0.5 rounded font-mono text-label-sm tracking-wider text-on-surface uppercase border border-outline-variant">
-        {recipe.category}
+        {categoryLabels[recipe.category]}
       </span>
 
       <!-- Botón de edición en modo administrador -->

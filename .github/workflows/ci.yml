@@ -31,8 +31,10 @@ jobs:
         id: filter
         with:
           filters: |
+            # The web build reads from the API, so API changes rebuild it too.
             web:
               - 'apps/web/**'
+              - 'services/api/**'
               - 'package.json'
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
@@ -51,8 +53,46 @@ jobs:
     needs: changes
     if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
+    # The static build fetches the published recipes from the API (D34, D35): start Postgres
+    # and the API with the seed data inside the job.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: recipes
+          POSTGRES_PASSWORD: recipes
+          POSTGRES_DB: recipes
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U recipes -d recipes"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+asyncpg://recipes:recipes@localhost:5432/recipes
+      API_URL: http://127.0.0.1:8000
     steps:
       - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: services/api/uv.lock
+
+      - name: Start the API with seed data
+        working-directory: services/api
+        run: |
+          uv sync --locked --no-dev
+          uv run alembic upgrade head
+          uv run python -m app.seed
+          nohup uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/api.log" 2>&1 &
+          for _ in $(seq 1 30); do
+            curl -sf "$API_URL/health" > /dev/null && exit 0
+            sleep 1
+          done
+          echo "The API did not become healthy" >&2
+          exit 1
 
       - uses: pnpm/action-setup@v4
 
@@ -63,11 +103,23 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      - name: API types are up to date
+        run: |
+          pnpm --filter ./apps/web gen:api-types
+          git diff --exit-code -- apps/web/src/types/api.gen.ts || {
+            echo "::error::apps/web/src/types/api.gen.ts is out of date. Run 'pnpm --filter ./apps/web gen:api-types' with the API running and commit the result."
+            exit 1
+          }
+
       - run: pnpm lint
 
       - run: pnpm check
 
       - run: pnpm build
+
+      - name: API log
+        if: failure()
+        run: cat "$RUNNER_TEMP/api.log" || true
 
   api:
     name: API (ruff, mypy, pytest)

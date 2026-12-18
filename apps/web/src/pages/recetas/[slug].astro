@@ -4,27 +4,46 @@ import RecipeNutrition from '../../components/RecipeNutrition.astro';
 import RecipeIngredients from '../../components/RecipeIngredients.astro';
 import RecipeSteps from '../../components/RecipeSteps.astro';
 import ChefNotes from '../../components/ChefNotes.astro';
-import { mockRecipes, getRecipeWithMeta } from '../../data/mockRecipes';
+import { getRecipe, listRecipes } from '../../lib/api';
+import { categoryLabels } from '../../lib/labels';
+import type { RecipeDetail } from '../../types/recipe';
 
-// TODO: Reemplazar getStaticPaths con Content Collections cuando esté disponible:
-// export async function getStaticPaths() {
-//   const recipes = await getCollection('recipes');
-//   return recipes.map(recipe => ({ params: { slug: recipe.slug } }));
-// }
-export function getStaticPaths() {
-  return mockRecipes.map((recipe) => ({
-    params: { slug: recipe.slug },
-  }));
+interface NavItem {
+  title: string;
+  slug: string;
 }
 
-const { slug } = Astro.params;
-const recipeData = getRecipeWithMeta(slug || '');
-
-if (!recipeData) {
-  return Astro.redirect('/');
+interface Props {
+  recipe: RecipeDetail;
+  code: string;
+  prev?: NavItem;
+  next?: NavItem;
 }
 
-const { recipe, meta } = recipeData;
+// One static page per published recipe (D34). Prev/next follow the home page order (newest
+// first); the REC-NNN code counts from the oldest recipe, so it stays put as recipes are added.
+export async function getStaticPaths() {
+  const summaries = await listRecipes();
+  const oldestFirst = [...summaries].sort(
+    (a, b) => a.created_at.localeCompare(b.created_at) || a.slug.localeCompare(b.slug),
+  );
+  const nav = ({ title, slug }: NavItem): NavItem => ({ title, slug });
+
+  return Promise.all(
+    summaries.map(async (summary, index) => ({
+      params: { slug: summary.slug },
+      props: {
+        recipe: await getRecipe(summary.slug),
+        code: `REC-${String(oldestFirst.indexOf(summary) + 1).padStart(3, '0')}`,
+        prev: index > 0 ? nav(summaries[index - 1]) : undefined,
+        next: index < summaries.length - 1 ? nav(summaries[index + 1]) : undefined,
+      } satisfies Props,
+    })),
+  );
+}
+
+const { recipe, code, prev, next } = Astro.props;
+const totalTime = recipe.prep_min + recipe.cook_min;
 ---
 
 <PublicLayout title={`${recipe.title} — RECETARIO`} description={recipe.description}>
@@ -45,12 +64,10 @@ const { recipe, meta } = recipeData;
           <span class="font-mono text-label-sm tracking-wider uppercase">Volver al archivo</span>
           <span class="text-outline-variant">/</span>
           <span class="font-mono text-label-sm tracking-wider uppercase text-secondary">
-            {recipe.category}
+            {categoryLabels[recipe.category]}
           </span>
           <span class="text-outline-variant">/</span>
-          <span class="font-mono text-label-sm tracking-wider uppercase text-primary">
-            {meta.code}
-          </span>
+          <span class="font-mono text-label-sm tracking-wider uppercase text-primary">{code}</span>
         </a>
 
         <!-- Controles de utilidad: Escala de porciones, guardado e impresión -->
@@ -103,7 +120,7 @@ const { recipe, meta } = recipeData;
         <div class="flex items-center gap-2">
           <span class="size-2 rounded-full bg-primary"></span>
           <span class="font-mono text-label-sm uppercase tracking-widest text-secondary">
-            Registro Gastronómico · {meta.code}
+            Registro Gastronómico · {code}
           </span>
         </div>
 
@@ -121,9 +138,9 @@ const { recipe, meta } = recipeData;
           <div class="flex flex-wrap items-center gap-y-2 text-label-sm font-mono text-secondary py-2 border-b border-surface-container">
             <div class="flex items-center gap-1.5 pr-5 border-r border-surface-container-high">
               <span class="uppercase tracking-wider text-outline">Tiempo:</span>
-              <span class="text-primary font-medium">{meta.total_time_min} min</span>
+              <span class="text-primary font-medium">{totalTime} min</span>
               <span class="text-label-sm text-outline">
-                ({recipe.time.prep_min}m prep · {recipe.time.cook_min}m cocción)
+                ({recipe.prep_min}m prep · {recipe.cook_min}m cocción)
               </span>
             </div>
 
@@ -134,6 +151,21 @@ const { recipe, meta } = recipeData;
               </span>
               <span class="text-primary font-medium">porciones</span>
             </div>
+
+            {(recipe.fridge_days !== null || recipe.freezer_days !== null) && (
+              <div class="flex items-center gap-1.5 px-5 border-r border-surface-container-high">
+                <span class="uppercase tracking-wider text-outline">Conserva:</span>
+                {recipe.fridge_days !== null && (
+                  <span class="text-primary font-medium">{recipe.fridge_days} d refri</span>
+                )}
+                {recipe.fridge_days !== null && recipe.freezer_days !== null && (
+                  <span class="text-outline-variant">·</span>
+                )}
+                {recipe.freezer_days !== null && (
+                  <span class="text-primary font-medium">{recipe.freezer_days} d congelador</span>
+                )}
+              </div>
+            )}
 
             <div class="flex items-center gap-2 pl-5">
               <span class="uppercase tracking-wider text-outline">Index:</span>
@@ -154,43 +186,40 @@ const { recipe, meta } = recipeData;
       </header>
 
       <!-- Fotografía principal (Editorial Hero) -->
-      <figure class="w-full mb-space-xl flex flex-col gap-2">
-        <div class="relative w-full aspect-[16/9] md:aspect-[21/9] overflow-hidden rounded bg-surface-container-high shadow-md">
-          <img
-            src={recipe.image.src}
-            alt={recipe.image.caption || recipe.title}
-            style={`view-transition-name: recipe-img-${recipe.slug};`}
-            class="w-full h-full object-cover transition-transform duration-700 hover:scale-105"
-          />
-        </div>
-        <figcaption class="flex items-center justify-between px-1 text-secondary font-mono text-label-sm">
-          <span>{recipe.image.caption || `FIG. ${recipe.title.toUpperCase()}`}</span>
-          {recipe.image.target_internal_temp_c && (
-            <span class="hidden sm:inline text-outline">
-              TEMP DE COCCIÓN INTERNA OBJETIVO: {recipe.image.target_internal_temp_c}°C
-            </span>
-          )}
-        </figcaption>
-      </figure>
+      {recipe.image_url && (
+        <figure class="w-full mb-space-xl flex flex-col gap-2">
+          <div class="relative w-full aspect-[16/9] md:aspect-[21/9] overflow-hidden rounded bg-surface-container-high shadow-md">
+            <img
+              src={recipe.image_url}
+              alt={recipe.title}
+              style={`view-transition-name: recipe-img-${recipe.slug};`}
+              class="w-full h-full object-cover transition-transform duration-700 hover:scale-105"
+            />
+          </div>
+          <figcaption class="px-1 text-secondary font-mono text-label-sm">
+            FIG. {recipe.title.toUpperCase()}
+          </figcaption>
+        </figure>
+      )}
 
       <!-- Sección 01: Ingredientes & Proporciones (Mise en place) -->
-      <RecipeIngredients ingredientGroups={recipe.ingredient_groups} />
+      <RecipeIngredients ingredients={recipe.ingredients} />
 
       <!-- Sección 02: Procedimiento paso a paso -->
       <RecipeSteps steps={recipe.steps} />
 
       <!-- Sección 03: Notas técnicas del chef / extras -->
-      <ChefNotes extras={recipe.extras} />
+      <ChefNotes notes={recipe.notes} />
 
       <!-- Navegación entre recetas (Anterior / Siguiente) -->
-      {(meta.navigation?.prev || meta.navigation?.next) && (
+      {(prev || next) && (
         <nav
           aria-label="Navegación entre recetas"
           class="flex flex-col sm:flex-row items-center justify-between gap-4 pt-space-md bg-surface-container-lowest border border-outline-variant/40 p-6 rounded shadow-sm mb-space-lg"
         >
-          {meta.navigation.prev ? (
+          {prev ? (
             <a
-              href={`/recetas/${meta.navigation.prev.slug}`}
+              href={`/recetas/${prev.slug}`}
               class="flex items-center gap-3 text-left hover:text-primary transition-colors group w-full sm:w-auto"
             >
               <span class="material-symbols-outlined text-secondary group-hover:-translate-x-1 transition-transform">
@@ -200,9 +229,7 @@ const { recipe, meta } = recipeData;
                 <span class="font-mono text-label-sm uppercase text-secondary tracking-wider">
                   Receta Anterior
                 </span>
-                <span class="font-mono text-headline-md text-primary text-base">
-                  {meta.navigation.prev.title}
-                </span>
+                <span class="font-mono text-headline-md text-primary text-base">{prev.title}</span>
               </div>
             </a>
           ) : (
@@ -211,18 +238,16 @@ const { recipe, meta } = recipeData;
 
           <div class="hidden sm:block size-1 rounded-full bg-outline-variant" />
 
-          {meta.navigation.next ? (
+          {next ? (
             <a
-              href={`/recetas/${meta.navigation.next.slug}`}
+              href={`/recetas/${next.slug}`}
               class="flex items-center justify-end gap-3 text-right hover:text-primary transition-colors group w-full sm:w-auto"
             >
               <div class="flex flex-col">
                 <span class="font-mono text-label-sm uppercase text-secondary tracking-wider">
                   Siguiente Receta
                 </span>
-                <span class="font-mono text-headline-md text-primary text-base">
-                  {meta.navigation.next.title}
-                </span>
+                <span class="font-mono text-headline-md text-primary text-base">{next.title}</span>
               </div>
               <span class="material-symbols-outlined text-secondary group-hover:translate-x-1 transition-transform">
                 east
