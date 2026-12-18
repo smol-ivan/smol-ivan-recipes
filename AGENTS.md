@@ -41,6 +41,7 @@ Always check the exit code of every command; never pipe the output of a check th
 - **Update the plan when you finish:** tick the task in `docs/PLAN.md` and record any new decision
   in its "Decisiones" table.
 - A lefthook pre-commit hook runs Prettier and ESLint on staged files. Don't bypass it.
+- Fetch main branch to check if is merged already
 
 ## Development
 
