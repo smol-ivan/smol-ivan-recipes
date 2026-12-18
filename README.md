@@ -86,8 +86,14 @@ This starts:
 | `migrate` | Runs `alembic upgrade head` once, then exits                      |
 | `api`     | The API on http://localhost:8000, started after migrations pass   |
 
-Check it with `curl localhost:8000/health`. `docker compose down` stops the stack;
-`docker compose down -v` also deletes the database volume.
+Check it with `curl localhost:8000/health` (Compose also reports the `api` container as
+`healthy`). Load the six sample recipes with:
+
+```sh
+docker compose run --rm api python -m app.seed
+```
+
+`docker compose down` stops the stack; `docker compose down -v` also deletes the database volume.
 
 ### Frontend
 
@@ -117,10 +123,26 @@ settings from environment variables (pydantic-settings). It is designed to run o
 and the connection pool is small with a configurable connect timeout, so a serverless database
 has time to wake up.
 
-| Endpoint      | Description                                           |
-| ------------- | ----------------------------------------------------- |
-| `GET /health` | `200` if the API can reach the database, `503` if not |
-| `GET /docs`   | Interactive OpenAPI docs (Swagger UI)                 |
+| Endpoint                  | Description                                                    |
+| ------------------------- | -------------------------------------------------------------- |
+| `GET /health`             | `200` if the API can reach the database, `503` if not          |
+| `GET /recipes`            | Published recipes; filters `category`, `role`, `tag`, `status` |
+| `GET /recipes/{slug}`     | One recipe with its nutrition, total and per serving           |
+| `POST /recipes`           | Create a recipe                                                |
+| `PATCH /recipes/{slug}`   | Update a recipe; a list field replaces the whole list          |
+| `DELETE /recipes/{slug}`  | Delete a recipe                                                |
+| `GET /ingredients?q=`     | Search ingredients by name or alias, ignoring case and accents |
+| `POST /ingredients`       | Create an ingredient with nutrients per 100 g                  |
+| `PATCH /ingredients/{id}` | Update an ingredient                                           |
+| `GET /docs`               | Interactive OpenAPI docs (Swagger UI)                          |
+
+There is no authentication yet (Phase 2): every endpoint, writes included, is open. Run the API
+only locally until then.
+
+Nutrition is never stored: it is computed on each request from the ingredients' nutrients per
+100 g and each line's quantity in grams (`app/nutrition.py`, a pure module). Optional ingredients
+do not count. Sample nutrient values come from USDA FoodData Central (SR Legacy) or are marked as
+manual estimates; see `app/seed/data.py`.
 
 ### Running the API outside Docker
 
@@ -130,6 +152,7 @@ From `services/api`, with Postgres running (`docker compose up -d db`):
 cp .env.example .env               # local settings; never commit .env
 uv sync                            # create .venv with all dependencies
 uv run alembic upgrade head        # apply migrations
+uv run python -m app.seed          # load the sample recipes (idempotent)
 uv run uvicorn app.main:app --reload
 ```
 
@@ -151,7 +174,9 @@ All settings come from environment variables (a local `.env` file is also read).
 
 ### Checks and tests
 
-Tests run against a real Postgres (the Compose `db` service locally, a service container in CI):
+Tests run against a real Postgres (the Compose `db` service locally, a service container in CI).
+They use a separate `<database>_test` database, dropped, recreated and migrated on every run, and
+roll back each test, so your local data is never touched:
 
 ```sh
 uv run ruff check . && uv run ruff format --check .
