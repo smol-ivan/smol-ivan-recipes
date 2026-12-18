@@ -3,11 +3,11 @@ pre-commit:
   parallel: false
   commands:
     prettier:
-      glob: '*.{js,mjs,cjs,ts,astro,json,css,md,yml,yaml}'
+      glob: '*.{js,mjs,cjs,ts,tsx,astro,json,css,md,yml,yaml}'
       run: pnpm exec prettier --write --ignore-unknown {staged_files}
       stage_fixed: true
     eslint:
-      glob: '*.{js,mjs,cjs,ts,astro}'
+      glob: '*.{js,mjs,cjs,ts,tsx,astro}'
       run: pnpm exec eslint --fix {staged_files}
       stage_fixed: true
     # Python (services/api): uv comes from the Nix dev shell.
