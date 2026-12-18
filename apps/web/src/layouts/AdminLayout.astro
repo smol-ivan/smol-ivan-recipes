@@ -1,0 +1,70 @@
+---
+import { ClientRouter } from 'astro:transitions';
+import '../styles/global.css';
+
+// Private tools (D34). No public page links here; real sign-in arrives in Phase 4.
+interface Props {
+  title: string;
+}
+
+const { title } = Astro.props;
+const currentPath = Astro.url.pathname.replace(/\/$/, '') || '/';
+
+const links = [
+  { href: '/admin', label: 'Recetas' },
+  { href: '/admin/editar', label: 'Nueva' },
+  { href: '/admin/ingesta', label: 'Ingesta' },
+];
+---
+
+<!doctype html>
+<html class="light" lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="generator" content={Astro.generator} />
+    <title>{title} · Admin · Recetario</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap"
+      rel="stylesheet"
+    />
+
+    <ClientRouter />
+  </head>
+  <body class="bg-background text-on-background min-h-screen font-sans antialiased flex flex-col">
+    <header class="border-b border-surface-container bg-surface-container-lowest">
+      <div class="max-w-[1200px] mx-auto px-6 md:px-12 h-14 flex items-center justify-between gap-6">
+        <a href="/admin" class="font-mono text-body-md font-bold tracking-tight text-on-surface">
+          RECETARIO <span class="text-primary">· ADMIN</span>
+        </a>
+        <nav aria-label="Administración" class="flex items-center gap-6 font-mono text-label-md">
+          {links.map(({ href, label }) => (
+            <a
+              href={href}
+              aria-current={currentPath === href ? 'page' : undefined}
+              class="uppercase tracking-wider text-secondary hover:text-primary aria-[current=page]:text-primary"
+            >
+              {label}
+            </a>
+          ))}
+          <a href="/" class="uppercase tracking-wider text-outline hover:text-primary">
+            Ver sitio ↗
+          </a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="flex-1 w-full max-w-[1200px] mx-auto px-6 md:px-12 py-8 md:py-10">
+      <slot />
+    </main>
+  </body>
+</html>

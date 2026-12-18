@@ -16,3 +16,19 @@ export type RecipeNote = Schemas['RecipeNoteRead'];
 export type RecipeNoteType = Schemas['NoteType'];
 export type RecipeNutrition = Schemas['RecipeNutritionRead'];
 export type NutritionValues = Schemas['NutritionValues'];
+export type RecipeStatus = Schemas['RecipeStatus'];
+
+// Inputs of the admin pages.
+export type RecipeCreate = Schemas['RecipeCreate'];
+export type RecipeUpdate = Schemas['RecipeUpdate'];
+export type RecipeIngredientIn = Schemas['RecipeIngredientIn'];
+export type StepIn = Schemas['StepIn'];
+export type RecipeNoteIn = Schemas['RecipeNoteIn'];
+export type NutritionPreviewIn = Schemas['NutritionPreviewIn'];
+export type NutritionPreview = Schemas['NutritionPreview'];
+
+export type Ingredient = Schemas['IngredientRead'];
+export type IngredientCreate = Schemas['IngredientCreate'];
+export type IngredientUpdate = Schemas['IngredientUpdate'];
+export type UnitConversionIn = Schemas['UnitConversionIn'];
+export type ValidationError = Schemas['ValidationError'];

@@ -11,14 +11,25 @@ Slug = Annotated[str, Field(pattern=SLUG_PATTERN, max_length=200, examples=["pol
 Minutes = Annotated[int, Field(ge=0, le=10_000)]
 Days = Annotated[int, Field(ge=0, le=3650)]
 LongText = Annotated[str, Field(max_length=10_000)]
+Servings = Annotated[int, Field(gt=0, le=1000)]
 
 
 # --- Input ---------------------------------------------------------------------------------
 
 
 class RecipeIngredientIn(BaseModel):
+    """One ingredient line. Send ``quantity_g``, or ``display_quantity`` and ``display_unit`` for
+    the server to convert to grams with the ingredient's unit conversions or density. When all
+    three are sent, ``quantity_g`` is kept as given."""
+
     ingredient_id: int = Field(description="Id of an existing ingredient.")
-    quantity_g: PositiveQuantity = Field(description="Canonical amount in grams.")
+    quantity_g: PositiveQuantity | None = Field(
+        default=None,
+        description=(
+            "Canonical amount in grams. Leave it out to have it computed from display_quantity "
+            "and display_unit."
+        ),
+    )
     display_quantity: PositiveQuantity | None = Field(
         default=None, description="Amount as the recipe states it, for example 1."
     )
@@ -36,6 +47,12 @@ class RecipeIngredientIn(BaseModel):
         ),
     )
 
+    @model_validator(mode="after")
+    def _needs_an_amount(self) -> Self:
+        if self.quantity_g is None and (self.display_quantity is None or self.display_unit is None):
+            raise ValueError("send quantity_g, or display_quantity and display_unit to convert")
+        return self
+
 
 class StepIn(BaseModel):
     instruction: Annotated[str, Field(min_length=1, max_length=10_000)]
@@ -49,6 +66,13 @@ class RecipeNoteIn(BaseModel):
     content: Annotated[str, Field(min_length=1, max_length=10_000)]
 
 
+class NutritionPreviewIn(BaseModel):
+    """The parts of a recipe that its nutrition depends on."""
+
+    servings: Servings
+    ingredients: list[RecipeIngredientIn] = Field(default_factory=list)
+
+
 class RecipeCreate(BaseModel):
     """A new recipe. List order sets the position of ingredients, steps and notes."""
 
@@ -57,7 +81,7 @@ class RecipeCreate(BaseModel):
     description: LongText = ""
     category: RecipeCategory
     role: RecipeRole | None = None
-    servings: Annotated[int, Field(gt=0, le=1000)]
+    servings: Servings
     prep_min: Minutes = 0
     cook_min: Minutes = 0
     fridge_days: Days | None = None
@@ -80,7 +104,7 @@ class RecipeUpdate(BaseModel):
     description: LongText | None = None
     category: RecipeCategory | None = None
     role: RecipeRole | None = None
-    servings: Annotated[int, Field(gt=0, le=1000)] | None = None
+    servings: Servings | None = None
     prep_min: Minutes | None = None
     cook_min: Minutes | None = None
     fridge_days: Days | None = None
@@ -155,7 +179,17 @@ class RecipeNoteRead(BaseModel):
     created_at: datetime
 
 
+class NutritionPreview(BaseModel):
+    """Nutrition of a recipe that is not saved, as ``RecipeDetail.nutrition`` would give it."""
+
+    quantities_g: list[JsonDecimal] = Field(
+        description="Grams of each ingredient line, in order, as they would be saved."
+    )
+    nutrition: RecipeNutritionRead
+
+
 class RecipeSummary(BaseModel):
+    id: int = Field(description="Stable id; never reused, so it can number recipes.")
     slug: str
     title: str
     description: str

@@ -32,14 +32,6 @@ const { currentPath = '/' } = Astro.props;
             RECETARIO
           </span>
         </a>
-        <button
-          type="button"
-          id="admin-logout-badge"
-          title="Modo Administrador activo (Click para cerrar sesión)"
-          class="admin-only font-mono text-label-sm tracking-widest uppercase px-2 py-0.5 rounded bg-primary text-on-primary font-medium ml-2 cursor-pointer hover:opacity-85 transition-opacity"
-        >
-          ADMIN
-        </button>
       </div>
 
       <nav aria-label="Navegación principal" class="hidden sm:flex items-center gap-8">
@@ -124,18 +116,3 @@ const { currentPath = '/' } = Astro.props;
     </div>
   </div>
 </header>
-
-<script>
-  function setupAdminBadge() {
-    const badge = document.getElementById('admin-logout-badge');
-    badge?.addEventListener('click', () => {
-      if (confirm('¿Deseas salir del modo administrador?')) {
-        localStorage.removeItem('isAdmin');
-        document.cookie = 'admin=; path=/; max-age=0';
-        window.location.href = '/?admin=false';
-      }
-    });
-  }
-
-  document.addEventListener('astro:page-load', setupAdminBadge);
-</script>

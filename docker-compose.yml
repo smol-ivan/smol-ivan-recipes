@@ -4,6 +4,8 @@
 x-api-env: &api-env
   DATABASE_URL: postgresql+asyncpg://recipes:recipes@db:5432/recipes
   LOG_LEVEL: INFO
+  # The Astro dev server's admin pages call the API from the browser.
+  CORS_ORIGINS: http://localhost:4321
 
 services:
   db:

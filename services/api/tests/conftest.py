@@ -131,3 +131,16 @@ async def client(
     app.dependency_overrides[get_session] = session_on_test_connection
     async with _client_for(app) as client:
         yield client
+
+
+@pytest.fixture
+async def ingredient_ids(client: httpx.AsyncClient) -> dict[str, int]:
+    """Salmon, garlic and soy sauce (see test_ingredients_api), by name."""
+    from tests.test_ingredients_api import GARLIC, SALMON, SOY_SAUCE
+
+    ids: dict[str, int] = {}
+    for body in (SALMON, GARLIC, SOY_SAUCE):
+        response = await client.post("/ingredients", json=body)
+        assert response.status_code == 201, response.text
+        ids[body["name"]] = response.json()["id"]
+    return ids

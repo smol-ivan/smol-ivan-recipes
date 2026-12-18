@@ -4,9 +4,16 @@ from fastapi import APIRouter, HTTPException, Query, Response, status
 
 from app.db import SessionDep
 from app.models.enums import RecipeCategory, RecipeRole, RecipeStatus
-from app.repositories import ConflictError, InvalidReferenceError
+from app.repositories import ConflictError, InvalidReferenceError, UnitConversionFailed
 from app.repositories import recipes as repo
-from app.schemas.recipe import RecipeCreate, RecipeDetail, RecipeSummary, RecipeUpdate
+from app.schemas.recipe import (
+    NutritionPreview,
+    NutritionPreviewIn,
+    RecipeCreate,
+    RecipeDetail,
+    RecipeSummary,
+    RecipeUpdate,
+)
 
 router = APIRouter(prefix="/recipes", tags=["recipes"])
 
@@ -16,16 +23,49 @@ _NOT_FOUND: dict[int | str, dict[str, Any]] = {
 _CONFLICT: dict[int | str, dict[str, Any]] = {
     status.HTTP_409_CONFLICT: {"description": "Another recipe already has this slug."}
 }
+_INVALID_INGREDIENTS: dict[int | str, dict[str, Any]] = {
+    status.HTTP_422_UNPROCESSABLE_CONTENT: {
+        "description": (
+            "Invalid body, an ingredient id that does not exist, or an amount whose unit has no "
+            "conversion to grams for that ingredient. A unit error has the usual validation "
+            "shape, with type 'unit_conversion', the location of the line's display_unit and "
+            "ctx.ingredient_id, ctx.ingredient_name and ctx.unit."
+        )
+    }
+}
 
 
 def _not_found() -> HTTPException:
     return HTTPException(status.HTTP_404_NOT_FOUND, detail="Recipe not found")
 
 
-def _http_error(error: ConflictError | InvalidReferenceError) -> HTTPException:
+def _http_error(
+    error: ConflictError | InvalidReferenceError | UnitConversionFailed,
+) -> HTTPException:
     if isinstance(error, ConflictError):
         return HTTPException(status.HTTP_409_CONFLICT, detail=str(error))
+    if isinstance(error, UnitConversionFailed):
+        # Same shape as FastAPI's own validation errors, so a client can show it on the line.
+        return HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=[
+                {
+                    "type": "unit_conversion",
+                    "loc": ["body", "ingredients", error.index, "display_unit"],
+                    "msg": str(error),
+                    "input": error.unit,
+                    "ctx": {
+                        "ingredient_id": error.ingredient_id,
+                        "ingredient_name": error.ingredient_name,
+                        "unit": error.unit,
+                    },
+                }
+            ],
+        )
     return HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(error))
+
+
+_ApiErrors = (ConflictError, InvalidReferenceError, UnitConversionFailed)
 
 
 @router.get("", response_model=list[RecipeSummary])
@@ -35,9 +75,15 @@ async def list_recipes(
     role: RecipeRole | None = None,
     tag: Annotated[str | None, Query(description="Tag name, ignoring case.")] = None,
     status_: Annotated[
-        RecipeStatus,
-        Query(alias="status", description="Only published recipes unless asked otherwise."),
-    ] = RecipeStatus.PUBLISHED,
+        list[RecipeStatus] | None,
+        Query(
+            alias="status",
+            description=(
+                "Statuses to list; repeat it for several (?status=draft&status=published). "
+                "Only published recipes when left out."
+            ),
+        ),
+    ] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[RecipeSummary]:
@@ -47,7 +93,7 @@ async def list_recipes(
         category=category,
         role=role,
         tag=tag,
-        status=status_,
+        statuses=status_ or [RecipeStatus.PUBLISHED],
         limit=limit,
         offset=offset,
     )
@@ -67,23 +113,37 @@ async def get_recipe(slug: str, session: SessionDep) -> RecipeDetail:
     "",
     response_model=RecipeDetail,
     status_code=status.HTTP_201_CREATED,
-    responses={
-        **_CONFLICT,
-        status.HTTP_422_UNPROCESSABLE_CONTENT: {
-            "description": "Invalid body, or an ingredient id that does not exist."
-        },
-    },
+    responses={**_CONFLICT, **_INVALID_INGREDIENTS},
 )
 async def create_recipe(data: RecipeCreate, session: SessionDep) -> RecipeDetail:
-    """Create a recipe. Ingredients must already exist (see ``POST /ingredients``)."""
+    """Create a recipe. Ingredients must already exist (see ``POST /ingredients``). A line
+    without ``quantity_g`` gets it from ``display_quantity`` and ``display_unit``."""
     try:
         recipe = await repo.create_recipe(session, data)
-    except (ConflictError, InvalidReferenceError) as error:
+    except _ApiErrors as error:
         raise _http_error(error) from error
     return repo.to_detail(recipe)
 
 
-@router.patch("/{slug}", response_model=RecipeDetail, responses={**_NOT_FOUND, **_CONFLICT})
+@router.post(
+    "/nutrition-preview",
+    response_model=NutritionPreview,
+    responses=_INVALID_INGREDIENTS,
+)
+async def preview_nutrition(data: NutritionPreviewIn, session: SessionDep) -> NutritionPreview:
+    """Nutrition that a recipe with these servings and ingredients would have, computed as for a
+    saved one (units converted the same way). Saves nothing: for live feedback while editing."""
+    try:
+        return await repo.preview_nutrition(session, data)
+    except (InvalidReferenceError, UnitConversionFailed) as error:
+        raise _http_error(error) from error
+
+
+@router.patch(
+    "/{slug}",
+    response_model=RecipeDetail,
+    responses={**_NOT_FOUND, **_CONFLICT, **_INVALID_INGREDIENTS},
+)
 async def update_recipe(slug: str, data: RecipeUpdate, session: SessionDep) -> RecipeDetail:
     """Update some fields of a recipe. A list field, when sent, replaces the whole list."""
     recipe = await repo.get_recipe(session, slug)
@@ -91,7 +151,7 @@ async def update_recipe(slug: str, data: RecipeUpdate, session: SessionDep) -> R
         raise _not_found()
     try:
         recipe = await repo.update_recipe(session, recipe, data)
-    except (ConflictError, InvalidReferenceError) as error:
+    except _ApiErrors as error:
         raise _http_error(error) from error
     return repo.to_detail(recipe)
 

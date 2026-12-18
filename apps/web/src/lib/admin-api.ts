@@ -1,0 +1,213 @@
+/**
+ * Browser client for the recipes API, used by the admin islands (/admin). The base URL comes from
+ * PUBLIC_API_URL; the API must allow this site's origin in CORS_ORIGINS.
+ *
+ * There is no authentication yet (Phase 4): every write is open, and only runs locally.
+ */
+import { PUBLIC_API_URL } from 'astro:env/client';
+import type {
+  Ingredient,
+  IngredientCreate,
+  IngredientUpdate,
+  NutritionPreview,
+  NutritionPreviewIn,
+  RecipeCreate,
+  RecipeDetail,
+  RecipeSummary,
+  RecipeUpdate,
+  ValidationError,
+} from '../types/recipe';
+
+/** A unit the API could not convert to grams for one ingredient line. */
+export interface UnitProblem {
+  index: number;
+  ingredientId: number;
+  ingredientName: string;
+  unit: string;
+}
+
+export class AdminApiError extends Error {
+  constructor(
+    message: string,
+    /** HTTP status; undefined when the API could not be reached. */
+    readonly status?: number,
+    /** Validation errors of a 422, as the API sends them. */
+    readonly details: ValidationError[] = [],
+    options?: ErrorOptions,
+  ) {
+    super(message, options);
+    this.name = 'AdminApiError';
+  }
+
+  /** Ingredient lines whose unit has no conversion to grams. */
+  get unitProblems(): UnitProblem[] {
+    return this.details.filter(isUnitError).map((detail) => {
+      const ctx = detail.ctx as unknown as UnitErrorContext;
+      return {
+        index: Number(detail.loc[2]),
+        ingredientId: ctx.ingredient_id,
+        ingredientName: ctx.ingredient_name,
+        unit: ctx.unit,
+      };
+    });
+  }
+}
+
+interface UnitErrorContext {
+  ingredient_id: number;
+  ingredient_name: string;
+  unit: string;
+}
+
+function isUnitError(detail: ValidationError): boolean {
+  return detail.type === 'unit_conversion' && detail.ctx !== undefined;
+}
+
+/** Spanish names for the body fields the API may report errors on. */
+const fieldLabels: Record<string, string> = {
+  slug: 'slug',
+  title: 'título',
+  description: 'descripción',
+  category: 'categoría',
+  role: 'rol',
+  servings: 'porciones',
+  prep_min: 'preparación',
+  cook_min: 'cocción',
+  fridge_days: 'días en refri',
+  freezer_days: 'días en congelador',
+  image_url: 'URL de imagen',
+  source_url: 'URL de origen',
+  status: 'status',
+  tags: 'etiquetas',
+  ingredients: 'ingrediente',
+  steps: 'paso',
+  notes: 'nota',
+  display_quantity: 'cantidad',
+  display_unit: 'unidad',
+  quantity_g: 'gramos',
+  instruction: 'instrucción',
+  content: 'texto',
+  name: 'nombre',
+  unit_conversions: 'conversión',
+  grams: 'gramos',
+  unit: 'unidad',
+  density_g_per_ml: 'densidad',
+};
+
+/** "ingrediente 2 · cantidad" for loc ["body", "ingredients", 1, "display_quantity"]. */
+function describeLocation(loc: (string | number)[]): string {
+  return loc
+    .slice(loc[0] === 'body' ? 1 : 0)
+    .map((part) => (typeof part === 'number' ? String(part + 1) : (fieldLabels[part] ?? part)))
+    .join(' ')
+    .replace(/ (\d+) /g, ' $1 · ');
+}
+
+/** A message in Spanish for one validation error. */
+export function describeValidationError(detail: ValidationError): string {
+  if (isUnitError(detail)) {
+    const ctx = detail.ctx as unknown as UnitErrorContext;
+    return (
+      `«${ctx.ingredient_name}» no tiene conversión de «${ctx.unit}» a gramos. Agrégala al ` +
+      'ingrediente (o una densidad, para ml y l), o escribe los gramos.'
+    );
+  }
+  const where = describeLocation(detail.loc);
+  return where ? `${where}: ${detail.msg}` : detail.msg;
+}
+
+function errorFrom(method: string, status: number, data: unknown): AdminApiError {
+  const detail = (data as { detail?: unknown } | null)?.detail;
+  if (Array.isArray(detail)) {
+    const details = detail as ValidationError[];
+    return new AdminApiError(details.map(describeValidationError).join('\n'), status, details);
+  }
+  const text = typeof detail === 'string' ? detail : `${method} respondió ${status}`;
+  return new AdminApiError(text, status);
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const url = new URL(path, PUBLIC_API_URL);
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method,
+      headers: {
+        Accept: 'application/json',
+        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch (cause) {
+    throw new AdminApiError(
+      `No se pudo conectar con el API en ${url.origin}. ¿Está corriendo? Revisa PUBLIC_API_URL ` +
+        'y que CORS_ORIGINS del API incluya este sitio.',
+      undefined,
+      [],
+      { cause },
+    );
+  }
+  if (response.status === 204) return undefined as T;
+  const data: unknown = await response.json().catch(() => null);
+  if (!response.ok) throw errorFrom(method, response.status, data);
+  return data as T;
+}
+
+const PAGE_SIZE = 200;
+
+/** Every recipe, drafts included, newest first. */
+export async function listAllRecipes(): Promise<RecipeSummary[]> {
+  const recipes: RecipeSummary[] = [];
+  for (let offset = 0; ; offset += PAGE_SIZE) {
+    const page = await request<RecipeSummary[]>(
+      'GET',
+      `/recipes?status=draft&status=published&limit=${PAGE_SIZE}&offset=${offset}`,
+    );
+    recipes.push(...page);
+    if (page.length < PAGE_SIZE) return recipes;
+  }
+}
+
+export function getRecipe(slug: string): Promise<RecipeDetail> {
+  return request('GET', `/recipes/${encodeURIComponent(slug)}`);
+}
+
+export function createRecipe(body: RecipeCreate): Promise<RecipeDetail> {
+  return request('POST', '/recipes', body);
+}
+
+export function updateRecipe(slug: string, body: RecipeUpdate): Promise<RecipeDetail> {
+  return request('PATCH', `/recipes/${encodeURIComponent(slug)}`, body);
+}
+
+export function deleteRecipe(slug: string): Promise<void> {
+  return request('DELETE', `/recipes/${encodeURIComponent(slug)}`);
+}
+
+export function previewNutrition(body: NutritionPreviewIn): Promise<NutritionPreview> {
+  return request('POST', '/recipes/nutrition-preview', body);
+}
+
+/** Ingredients whose name or an alias contains ``q``, ignoring case and accents. */
+export function searchIngredients(q: string, limit = 8): Promise<Ingredient[]> {
+  const params = new URLSearchParams({ q, limit: String(limit) });
+  return request('GET', `/ingredients?${params}`);
+}
+
+/** The whole ingredient catalogue (it is small), by name. */
+export async function listAllIngredients(): Promise<Ingredient[]> {
+  const ingredients: Ingredient[] = [];
+  for (let offset = 0; ; offset += 500) {
+    const page = await request<Ingredient[]>('GET', `/ingredients?limit=500&offset=${offset}`);
+    ingredients.push(...page);
+    if (page.length < 500) return ingredients;
+  }
+}
+
+export function createIngredient(body: IngredientCreate): Promise<Ingredient> {
+  return request('POST', '/ingredients', body);
+}
+
+export function updateIngredient(id: number, body: IngredientUpdate): Promise<Ingredient> {
+  return request('PATCH', `/ingredients/${id}`, body);
+}

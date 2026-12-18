@@ -18,8 +18,10 @@
     "gen:api-types": "openapi-typescript \"${API_URL:-http://localhost:8000}/openapi.json\" --output src/types/api.gen.ts"
   },
   "dependencies": {
+    "@astrojs/preact": "^6.1.7",
     "@tailwindcss/vite": "^4.3.3",
     "astro": "^7.3.3",
+    "preact": "^11.3.0",
     "tailwindcss": "^4.3.3"
   },
   "allowScripts": {

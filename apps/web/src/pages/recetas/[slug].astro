@@ -6,6 +6,7 @@ import RecipeSteps from '../../components/RecipeSteps.astro';
 import ChefNotes from '../../components/ChefNotes.astro';
 import { getRecipe, listRecipes } from '../../lib/api';
 import { categoryLabels } from '../../lib/labels';
+import { recipeCode } from '../../lib/recipe-code';
 import type { RecipeDetail } from '../../types/recipe';
 
 interface NavItem {
@@ -21,12 +22,9 @@ interface Props {
 }
 
 // One static page per published recipe (D34). Prev/next follow the home page order (newest
-// first); the REC-NNN code counts from the oldest recipe, so it stays put as recipes are added.
+// first); the REC-NNN code comes from the recipe id, so deleting a recipe does not renumber others.
 export async function getStaticPaths() {
   const summaries = await listRecipes();
-  const oldestFirst = [...summaries].sort(
-    (a, b) => a.created_at.localeCompare(b.created_at) || a.slug.localeCompare(b.slug),
-  );
   const nav = ({ title, slug }: NavItem): NavItem => ({ title, slug });
 
   return Promise.all(
@@ -34,7 +32,7 @@ export async function getStaticPaths() {
       params: { slug: summary.slug },
       props: {
         recipe: await getRecipe(summary.slug),
-        code: `REC-${String(oldestFirst.indexOf(summary) + 1).padStart(3, '0')}`,
+        code: recipeCode(summary.id),
         prev: index > 0 ? nav(summaries[index - 1]) : undefined,
         next: index < summaries.length - 1 ? nav(summaries[index + 1]) : undefined,
       } satisfies Props,

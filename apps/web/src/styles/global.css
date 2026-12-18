@@ -84,12 +84,4 @@
     vertical-align: middle;
     line-height: 1;
   }
-
-  .admin-only {
-    display: none !important;
-  }
-
-  html[data-admin-mode='true'] .admin-only {
-    display: inline-flex !important;
-  }
 }

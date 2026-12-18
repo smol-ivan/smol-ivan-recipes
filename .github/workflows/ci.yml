@@ -72,6 +72,7 @@ jobs:
     env:
       DATABASE_URL: postgresql+asyncpg://recipes:recipes@localhost:5432/recipes
       API_URL: http://127.0.0.1:8000
+      PUBLIC_API_URL: http://127.0.0.1:8000
     steps:
       - uses: actions/checkout@v4
 

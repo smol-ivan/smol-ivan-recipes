@@ -3,19 +3,6 @@
 from typing import Any
 
 import httpx
-import pytest
-
-from tests.test_ingredients_api import GARLIC, SALMON, SOY_SAUCE
-
-
-@pytest.fixture
-async def ingredient_ids(client: httpx.AsyncClient) -> dict[str, int]:
-    ids: dict[str, int] = {}
-    for body in (SALMON, GARLIC, SOY_SAUCE):
-        response = await client.post("/ingredients", json=body)
-        assert response.status_code == 201, response.text
-        ids[body["name"]] = response.json()["id"]
-    return ids
 
 
 def _recipe(ids: dict[str, int], **overrides: Any) -> dict[str, Any]:
@@ -214,17 +201,46 @@ async def test_list_filters(client: httpx.AsyncClient, ingredient_ids: dict[str,
         client, _recipe(ingredient_ids, slug="borrador", title="Borrador", status="draft")
     )
 
-    async def slugs(**params: str) -> list[str]:
+    async def slugs(**params: str | list[str]) -> list[str]:
         response = await client.get("/recipes", params=params)
         assert response.status_code == 200, response.text
         return sorted(recipe["slug"] for recipe in response.json())
 
     assert await slugs() == ["caldo-de-ajo", "salmon-con-soya"]  # drafts hidden by default
     assert await slugs(status="draft") == ["borrador"]
+    # Repeat status to list several at once, as the admin list does.
+    assert await slugs(status=["draft", "published"]) == [
+        "borrador",
+        "caldo-de-ajo",
+        "salmon-con-soya",
+    ]
+    assert await slugs(status=["draft", "published"], category="basicos") == ["caldo-de-ajo"]
     assert await slugs(category="basicos") == ["caldo-de-ajo"]
     assert await slugs(role="protein") == ["salmon-con-soya"]
     assert await slugs(tag="pescado") == ["salmon-con-soya"]  # tag ignores case
     assert await slugs(tag="vegano", category="comida") == []
+
+
+async def test_list_rejects_unknown_status(client: httpx.AsyncClient) -> None:
+    response = await client.get("/recipes", params={"status": ["draft", "archived"]})
+
+    assert response.status_code == 422
+
+
+async def test_ids_are_stable_and_in_list_and_detail(
+    client: httpx.AsyncClient, ingredient_ids: dict[str, int]
+) -> None:
+    first = await _create(client, _recipe(ingredient_ids, slug="primera"))
+    second = await _create(client, _recipe(ingredient_ids, slug="segunda"))
+    assert (await client.delete("/recipes/primera")).status_code == 204
+    third = await _create(client, _recipe(ingredient_ids, slug="tercera"))
+
+    # Ids are never reused, so codes built from them do not shift when a recipe is deleted.
+    assert first["id"] < second["id"] < third["id"]
+    listed = {r["slug"]: r["id"] for r in (await client.get("/recipes")).json()}
+    assert listed == {"segunda": second["id"], "tercera": third["id"]}
+    patched = await client.patch("/recipes/segunda", json={"slug": "segunda-v2"})
+    assert patched.json()["id"] == second["id"]
 
 
 async def test_list_has_no_nutrition(
@@ -346,6 +362,7 @@ async def test_openapi_documents_the_endpoints(client: httpx.AsyncClient) -> Non
     paths = schema["paths"]
     assert set(paths["/recipes"]) == {"get", "post"}
     assert set(paths["/recipes/{slug}"]) == {"get", "patch", "delete"}
+    assert set(paths["/recipes/nutrition-preview"]) == {"post"}
     assert set(paths["/ingredients"]) == {"get", "post"}
     assert set(paths["/ingredients/{ingredient_id}"]) == {"patch"}
     nutrition = schema["components"]["schemas"]["NutritionValues"]["properties"]
