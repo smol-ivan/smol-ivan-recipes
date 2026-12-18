@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from decimal import Decimal
 
@@ -48,14 +49,14 @@ async def list_recipes(
     category: RecipeCategory | None,
     role: RecipeRole | None,
     tag: str | None,
-    status: RecipeStatus,
+    statuses: Sequence[RecipeStatus],
     limit: int,
     offset: int,
 ) -> list[Recipe]:
     statement = (
         select(Recipe)
         .options(selectinload(Recipe.tags))
-        .where(Recipe.status == status)
+        .where(Recipe.status.in_(statuses))
         .order_by(Recipe.created_at.desc(), Recipe.id.desc())
         .limit(limit)
         .offset(offset)
@@ -316,6 +317,7 @@ def _nutrition_read(nutrition: RecipeNutrition) -> RecipeNutritionRead:
 
 def _summary_fields(recipe: Recipe) -> dict[str, object]:
     return {
+        "id": recipe.id,
         "slug": recipe.slug,
         "title": recipe.title,
         "description": recipe.description,

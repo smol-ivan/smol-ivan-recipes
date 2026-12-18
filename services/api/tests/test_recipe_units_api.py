@@ -202,7 +202,7 @@ async def test_preview_converts_units_and_saves_nothing(
     # Salmon 200 g: 208 * 2 = 416 kcal, 104 per serving; the discarded garlic does not count.
     assert preview["nutrition"]["total"]["kcal"] == 416
     assert preview["nutrition"]["per_serving"]["kcal"] == 104
-    assert (await client.get("/recipes", params={"status": "draft"})).json() == []
+    assert (await client.get("/recipes", params={"status": ["draft", "published"]})).json() == []
 
 
 async def test_preview_without_ingredients_is_zero(client: httpx.AsyncClient) -> None:

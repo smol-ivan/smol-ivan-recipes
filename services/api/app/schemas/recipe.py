@@ -189,6 +189,7 @@ class NutritionPreview(BaseModel):
 
 
 class RecipeSummary(BaseModel):
+    id: int = Field(description="Stable id; never reused, so it can number recipes.")
     slug: str
     title: str
     description: str

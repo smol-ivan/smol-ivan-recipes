@@ -75,9 +75,15 @@ async def list_recipes(
     role: RecipeRole | None = None,
     tag: Annotated[str | None, Query(description="Tag name, ignoring case.")] = None,
     status_: Annotated[
-        RecipeStatus,
-        Query(alias="status", description="Only published recipes unless asked otherwise."),
-    ] = RecipeStatus.PUBLISHED,
+        list[RecipeStatus] | None,
+        Query(
+            alias="status",
+            description=(
+                "Statuses to list; repeat it for several (?status=draft&status=published). "
+                "Only published recipes when left out."
+            ),
+        ),
+    ] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[RecipeSummary]:
@@ -87,7 +93,7 @@ async def list_recipes(
         category=category,
         role=role,
         tag=tag,
-        status=status_,
+        statuses=status_ or [RecipeStatus.PUBLISHED],
         limit=limit,
         offset=offset,
     )
