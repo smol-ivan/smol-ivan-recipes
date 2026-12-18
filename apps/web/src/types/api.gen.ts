@@ -39,7 +39,8 @@ export interface paths {
         put?: never;
         /**
          * Create Recipe
-         * @description Create a recipe. Ingredients must already exist (see ``POST /ingredients``).
+         * @description Create a recipe. Ingredients must already exist (see ``POST /ingredients``). A line
+         *     without ``quantity_g`` gets it from ``display_quantity`` and ``display_unit``.
          */
         post: operations["create_recipe_recipes_post"];
         delete?: never;
@@ -74,6 +75,27 @@ export interface paths {
          * @description Update some fields of a recipe. A list field, when sent, replaces the whole list.
          */
         patch: operations["update_recipe_recipes__slug__patch"];
+        trace?: never;
+    };
+    "/recipes/nutrition-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview Nutrition
+         * @description Nutrition that a recipe with these servings and ingredients would have, computed as for a
+         *     saved one (units converted the same way). Saves nothing: for live feedback while editing.
+         */
+        post: operations["preview_nutrition_recipes_nutrition_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/ingredients": {
@@ -326,6 +348,28 @@ export interface components {
          * @enum {string}
          */
         NoteType: "substitution" | "technique" | "equipment" | "note";
+        /**
+         * NutritionPreview
+         * @description Nutrition of a recipe that is not saved, as ``RecipeDetail.nutrition`` would give it.
+         */
+        NutritionPreview: {
+            /**
+             * Quantities G
+             * @description Grams of each ingredient line, in order, as they would be saved.
+             */
+            quantities_g: number[];
+            nutrition: components["schemas"]["RecipeNutritionRead"];
+        };
+        /**
+         * NutritionPreviewIn
+         * @description The parts of a recipe that its nutrition depends on.
+         */
+        NutritionPreviewIn: {
+            /** Servings */
+            servings: number;
+            /** Ingredients */
+            ingredients?: components["schemas"]["RecipeIngredientIn"][];
+        };
         /** NutritionValues */
         NutritionValues: {
             /**
@@ -421,6 +465,11 @@ export interface components {
         };
         /** RecipeDetail */
         RecipeDetail: {
+            /**
+             * Id
+             * @description Stable id; never reused, so it can number recipes.
+             */
+            id: number;
             /** Slug */
             slug: string;
             /** Title */
@@ -464,7 +513,12 @@ export interface components {
             notes: components["schemas"]["RecipeNoteRead"][];
             nutrition: components["schemas"]["RecipeNutritionRead"];
         };
-        /** RecipeIngredientIn */
+        /**
+         * RecipeIngredientIn
+         * @description One ingredient line. Send ``quantity_g``, or ``display_quantity`` and ``display_unit`` for
+         *     the server to convert to grams with the ingredient's unit conversions or density. When all
+         *     three are sent, ``quantity_g`` is kept as given.
+         */
         RecipeIngredientIn: {
             /**
              * Ingredient Id
@@ -473,9 +527,9 @@ export interface components {
             ingredient_id: number;
             /**
              * Quantity G
-             * @description Canonical amount in grams.
+             * @description Canonical amount in grams. Leave it out to have it computed from display_quantity and display_unit.
              */
-            quantity_g: number;
+            quantity_g?: number | null;
             /**
              * Display Quantity
              * @description Amount as the recipe states it, for example 1.
@@ -576,6 +630,11 @@ export interface components {
         RecipeStatus: "draft" | "published";
         /** RecipeSummary */
         RecipeSummary: {
+            /**
+             * Id
+             * @description Stable id; never reused, so it can number recipes.
+             */
+            id: number;
             /** Slug */
             slug: string;
             /** Title */
@@ -758,8 +817,8 @@ export interface operations {
                 role?: components["schemas"]["RecipeRole"] | null;
                 /** @description Tag name, ignoring case. */
                 tag?: string | null;
-                /** @description Only published recipes unless asked otherwise. */
-                status?: components["schemas"]["RecipeStatus"];
+                /** @description Statuses to list; repeat it for several (?status=draft&status=published). Only published recipes when left out. */
+                status?: components["schemas"]["RecipeStatus"][] | null;
                 limit?: number;
                 offset?: number;
             };
@@ -818,7 +877,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Invalid body, or an ingredient id that does not exist. */
+            /** @description Invalid body, an ingredient id that does not exist, or an amount whose unit has no conversion to grams for that ingredient. A unit error has the usual validation shape, with type 'unit_conversion', the location of the line's display_unit and ctx.ingredient_id, ctx.ingredient_name and ctx.unit. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -939,14 +998,43 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Validation Error */
+            /** @description Invalid body, an ingredient id that does not exist, or an amount whose unit has no conversion to grams for that ingredient. A unit error has the usual validation shape, with type 'unit_conversion', the location of the line's display_unit and ctx.ingredient_id, ctx.ingredient_name and ctx.unit. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
+                content?: never;
+            };
+        };
+    };
+    preview_nutrition_recipes_nutrition_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NutritionPreviewIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
                 };
+                content: {
+                    "application/json": components["schemas"]["NutritionPreview"];
+                };
+            };
+            /** @description Invalid body, an ingredient id that does not exist, or an amount whose unit has no conversion to grams for that ingredient. A unit error has the usual validation shape, with type 'unit_conversion', the location of the line's display_unit and ctx.ingredient_id, ctx.ingredient_name and ctx.unit. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
