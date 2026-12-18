@@ -10,3 +10,14 @@ pre-commit:
       glob: '*.{js,mjs,cjs,ts,astro}'
       run: pnpm exec eslint --fix {staged_files}
       stage_fixed: true
+    # Python (services/api): uv comes from the Nix dev shell.
+    ruff-check:
+      root: services/api/
+      glob: '*.py'
+      run: uv run --frozen ruff check --fix {staged_files}
+      stage_fixed: true
+    ruff-format:
+      root: services/api/
+      glob: '*.py'
+      run: uv run --frozen ruff format {staged_files}
+      stage_fixed: true

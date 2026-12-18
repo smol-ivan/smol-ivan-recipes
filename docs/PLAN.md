@@ -18,24 +18,30 @@ Ecosistema (cada pieza en su propio repo):
 
 ## Decisiones
 
-| #   | Decisión                                                                                                                                   | Motivo                                                                                            |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
-| D1  | Recetario y uBite son repos separados                                                                                                      | Cada app tiene su dominio y su ciclo de vida                                                      |
-| D2  | Este repo es un monorepo: `apps/web` (Astro) + `services/api` (FastAPI)                                                                    | El frontend y el API se despliegan por separado                                                   |
-| D3  | Postgres es la fuente de verdad de las recetas. uBite **no** lee esta base de datos directo; usa el API                                    | Contrato estable; cada servicio es dueño de sus datos                                             |
-| D4  | Ingredientes como entidades: `Ingredient` (nutrientes por 100 g) + `RecipeIngredient` (`quantity_g` canónico + unidad de despliegue)       | Permite calcular macros por porción, escalar y armar listas de compra                             |
-| D5  | Tabla de conversión: peso por unidad (ej. diente de ajo) y densidad (ml → g)                                                               | Muchas recetas usan unidades no métricas                                                          |
-| D6  | Nutrientes: USDA FoodData Central (ingredientes sueltos) + Open Food Facts (productos empaquetados)                                        | Cubren distintos tipos de alimento                                                                |
-| D7  | Nutrición de la receta se **calcula** a partir de ingredientes, no se captura a mano                                                       | Una sola fuente de verdad                                                                         |
-| D8  | Código, API y docs en inglés; UI en español                                                                                                | Portafolio público                                                                                |
-| D9  | Nube: AWS, todo con Terraform; CI/CD con GitHub Actions (OIDC, sin llaves guardadas)                                                       | Alineado con lo que estoy aprendiendo                                                             |
-| D10 | La ingesta con IA **nunca guarda sola**: genera un borrador, yo lo reviso y guardo                                                         | Control de calidad de los datos                                                                   |
-| D11 | Las 6 recetas del mock se quedan como datos semilla / de prueba                                                                            | Son reales (quizá salvo la de salmón)                                                             |
-| D12 | API en Lambda (FastAPI + Mangum), no una instancia siempre encendida                                                                       | Uso personal y esporádico: casi sin costo                                                         |
-| D13 | Base de datos serverless, por decidir entre **Aurora Serverless v2** (escala a cero) y **Neon** (capa gratuita). RDS fijo queda descartado | RDS fijo es un costo mensual constante; ver sección "Base de datos"                               |
-| D14 | Tailwind v4 sigue cargando `tailwind.config.mjs` (sintaxis v3) vía `@config` en `global.css`; no se migra a `@theme` por ahora             | Verificado: los tokens del tema se generan en el CSS del build. Migrar no aporta nada visible hoy |
-| D15 | ESLint, Prettier y lefthook viven en la raíz del monorepo; `services/api` (Python) no entra al workspace de pnpm                           | Un solo config para todo el código JS; Python tendrá sus propias herramientas (`uv`, ruff)        |
-| D16 | El `postinstall` de lefthook está bloqueado en `allowBuilds`; los hooks se instalan con el script `prepare` de la raíz                     | pnpm 12 falla si hay build scripts sin aprobar; así no se ejecuta código de terceros al instalar  |
+| #   | Decisión                                                                                                                                                                             | Motivo                                                                                                     |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| D1  | Recetario y uBite son repos separados                                                                                                                                                | Cada app tiene su dominio y su ciclo de vida                                                               |
+| D2  | Este repo es un monorepo: `apps/web` (Astro) + `services/api` (FastAPI)                                                                                                              | El frontend y el API se despliegan por separado                                                            |
+| D3  | Postgres es la fuente de verdad de las recetas. uBite **no** lee esta base de datos directo; usa el API                                                                              | Contrato estable; cada servicio es dueño de sus datos                                                      |
+| D4  | Ingredientes como entidades: `Ingredient` (nutrientes por 100 g) + `RecipeIngredient` (`quantity_g` canónico + unidad de despliegue)                                                 | Permite calcular macros por porción, escalar y armar listas de compra                                      |
+| D5  | Tabla de conversión: peso por unidad (ej. diente de ajo) y densidad (ml → g)                                                                                                         | Muchas recetas usan unidades no métricas                                                                   |
+| D6  | Nutrientes: USDA FoodData Central (ingredientes sueltos) + Open Food Facts (productos empaquetados)                                                                                  | Cubren distintos tipos de alimento                                                                         |
+| D7  | Nutrición de la receta se **calcula** a partir de ingredientes, no se captura a mano                                                                                                 | Una sola fuente de verdad                                                                                  |
+| D8  | Código, API y docs en inglés; UI en español                                                                                                                                          | Portafolio público                                                                                         |
+| D9  | Nube: AWS, todo con Terraform; CI/CD con GitHub Actions (OIDC, sin llaves guardadas)                                                                                                 | Alineado con lo que estoy aprendiendo                                                                      |
+| D10 | La ingesta con IA **nunca guarda sola**: genera un borrador, yo lo reviso y guardo                                                                                                   | Control de calidad de los datos                                                                            |
+| D11 | Las 6 recetas del mock se quedan como datos semilla / de prueba                                                                                                                      | Son reales (quizá salvo la de salmón)                                                                      |
+| D12 | API en Lambda (FastAPI + Mangum), no una instancia siempre encendida                                                                                                                 | Uso personal y esporádico: casi sin costo                                                                  |
+| D13 | Base de datos serverless, por decidir entre **Aurora Serverless v2** (escala a cero) y **Neon** (capa gratuita). RDS fijo queda descartado                                           | RDS fijo es un costo mensual constante; ver sección "Base de datos"                                        |
+| D14 | Tailwind v4 sigue cargando `tailwind.config.mjs` (sintaxis v3) vía `@config` en `global.css`; no se migra a `@theme` por ahora                                                       | Verificado: los tokens del tema se generan en el CSS del build. Migrar no aporta nada visible hoy          |
+| D15 | ESLint, Prettier y lefthook viven en la raíz del monorepo; `services/api` (Python) no entra al workspace de pnpm                                                                     | Un solo config para todo el código JS; Python tendrá sus propias herramientas (`uv`, ruff)                 |
+| D16 | El `postinstall` de lefthook está bloqueado en `allowBuilds`; los hooks se instalan con el script `prepare` de la raíz                                                               | pnpm 12 falla si hay build scripts sin aprobar; así no se ejecuta código de terceros al instalar           |
+| D17 | El engine de SQLAlchemy se crea en el `lifespan` y vive en `app.state`; no hay engine a nivel de módulo. `DB_USE_NULL_POOL` desactiva el pool (opción para Lambda)                   | Sin estado global ligado a un servidor que vive siempre: corre igual en uvicorn, tests y Lambda con Mangum |
+| D18 | Pool pequeño (2 + 3 de overflow), `pool_pre_ping` y `DB_CONNECT_TIMEOUT` de 15 s por defecto, todo configurable por variables de entorno                                             | La base de datos serverless tarda en despertar y cada Lambda tiene su propio pool                          |
+| D19 | Las migraciones corren en un servicio `migrate` aparte en Docker Compose (y en un paso de CI), no al arrancar el API                                                                 | Igual que en producción: Alembic desde CI, nunca desde la app                                              |
+| D20 | `DATABASE_URL` acepta `postgresql://` y se convierte a `postgresql+asyncpg://`                                                                                                       | Neon y AWS entregan la URL sin driver. Pendiente para la Fase 4: `sslmode` (Neon) no lo entiende asyncpg   |
+| D21 | En el entorno Nix, Python 3.13 viene de Nix y uv solo maneja paquetes (`UV_PYTHON_DOWNLOADS=never`); `LD_LIBRARY_PATH` expone `libstdc++` para wheels como greenlet                  | Una sola versión de Python fijada en `flake.lock`; Docker y CI usan su propio 3.13 según `.python-version` |
+| D22 | CI en un solo workflow con `dorny/paths-filter`: el job `web` corre si cambia el frontend o la configuración de la raíz, el job `api` si cambia `services/api`. `push` solo a `main` | Un job que no aplica queda _skipped_, que cuenta como verde si después se marca como check requerido       |
 
 ## Arquitectura objetivo (AWS)
 
@@ -91,15 +97,15 @@ Consideraciones para ambos:
 - [x] AGENTS.md apunta a este PLAN y define convenciones (Conventional Commits, ramas)
 - [x] Hook de pre-commit con lefthook (Prettier + ESLint sobre archivos en staging)
 
-### Fase 1 — Backend y modelo de datos ⬜
+### Fase 1 — Backend y modelo de datos 🚧
 
-- [ ] `services/api`: FastAPI async + SQLAlchemy 2 + Alembic, gestionado con `uv`
-- [ ] Docker Compose con Postgres
+- [x] `services/api`: FastAPI async + SQLAlchemy 2 + Alembic, gestionado con `uv` (esqueleto con `GET /health`, migración inicial vacía, Dockerfile multi-stage)
+- [x] Docker Compose con Postgres (Postgres 17 + `migrate` + API)
 - [ ] Modelo: `Ingredient`, `UnitConversion`, `Recipe`, `RecipeIngredient`, `Step`, etiquetas, `role` (complete/protein/base/side/sauce), `fridge_days`, `freezer_days`
 - [ ] Cálculo de nutrición por receta y por porción
 - [ ] Seed con las 6 recetas del mock (ingredientes en gramos)
 - [ ] Endpoints CRUD de recetas e ingredientes, OpenAPI documentado
-- [ ] Tests (pytest) + CI para el API
+- [ ] Tests (pytest) + CI para el API (base lista: pytest contra Postgres real y job de CI con ruff, mypy y pytest; faltan tests de modelo y endpoints)
 
 ### Fase 2 — Conectar UI y auth real ⬜
 

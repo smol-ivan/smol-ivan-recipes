@@ -22,10 +22,22 @@
           buildInputs = with pkgs; [
             nodejs_24
             pnpm
+            python313
+            uv
+            # Docker CLI with the compose and buildx plugins. The daemon is not included: it
+            # runs as a system service (on NixOS, virtualisation.docker.enable = true).
+            docker-client
           ];
 
+          # Python comes from Nix (pinned in flake.lock); uv only manages packages.
+          # Fail loudly instead of letting uv download an unpinned interpreter.
+          UV_PYTHON_DOWNLOADS = "never";
+          # Prebuilt (manylinux) wheels such as greenlet link against libstdc++, which the
+          # Nix Python cannot find on its own.
+          LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [ pkgs.stdenv.cc.cc.lib ];
+
           shellHook = ''
-            echo "🚀 Smol Ivan Recipes dev environment loaded (Node.js $(node --version), pnpm $(pnpm --version))"
+            echo "🚀 Smol Ivan Recipes dev environment loaded (Node.js $(node --version), pnpm $(pnpm --version), $(python3 --version), $(uv --version), Docker $(docker version --format '{{.Client.Version}}'))"
           '';
         };
       }

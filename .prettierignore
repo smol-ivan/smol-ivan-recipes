@@ -3,3 +3,7 @@ pnpm-lock.yaml
 **/.astro/
 .direnv/
 flake.lock
+**/.venv/
+**/.ruff_cache/
+**/.mypy_cache/
+**/.pytest_cache/
