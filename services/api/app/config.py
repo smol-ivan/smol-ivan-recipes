@@ -1,9 +1,10 @@
 """Application settings, read from environment variables (and an optional local .env file)."""
 
 from functools import lru_cache
+from typing import Annotated
 
 from pydantic import Field, PostgresDsn, field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -25,6 +26,17 @@ class Settings(BaseSettings):
     # Deployment environment. "production" makes development-only tools, such as the seed,
     # refuse to run.
     app_env: str = "development"
+
+    # Browser origins allowed to call the API (CORS), comma separated, such as
+    # "http://localhost:4321" for the Astro dev server. Empty: no CORS headers at all.
+    cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=list)
+
+    @field_validator("cors_origins", mode="before")
+    @classmethod
+    def split_origins(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [origin.strip().rstrip("/") for origin in value.split(",") if origin.strip()]
+        return value
 
     @field_validator("database_url", mode="before")
     @classmethod
