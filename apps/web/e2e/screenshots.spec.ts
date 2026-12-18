@@ -21,12 +21,12 @@ test.describe('Capturas de pantalla del sitio', () => {
       }
 
       await page.goto(pageInfo.path, { waitUntil: 'networkidle' });
-      
+
       // Esperar un momento breve para asegurar renderizado completo de animación/imágenes
       await page.waitForTimeout(500);
 
       const screenshotPath = path.join(outputDir, `${pageInfo.name}.png`);
-      
+
       await page.screenshot({
         path: screenshotPath,
         fullPage: true,

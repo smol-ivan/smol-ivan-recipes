@@ -96,17 +96,32 @@ export default {
         full: 'var(--radius-full)',
       },
       fontSize: {
-        'headline-xl': ['40px', { lineHeight: '48px', letterSpacing: '-0.04em', fontWeight: '400' }],
-        'headline-xl-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.03em', fontWeight: '400' }],
-        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.03em', fontWeight: '400' }],
-        'headline-lg-mobile': ['22px', { lineHeight: '28px', letterSpacing: '-0.02em', fontWeight: '400' }],
-        'headline-md': ['20px', { lineHeight: '28px', letterSpacing: '-0.02em', fontWeight: '400' }],
+        'headline-xl': [
+          '40px',
+          { lineHeight: '48px', letterSpacing: '-0.04em', fontWeight: '400' },
+        ],
+        'headline-xl-mobile': [
+          '28px',
+          { lineHeight: '34px', letterSpacing: '-0.03em', fontWeight: '400' },
+        ],
+        'headline-lg': [
+          '28px',
+          { lineHeight: '36px', letterSpacing: '-0.03em', fontWeight: '400' },
+        ],
+        'headline-lg-mobile': [
+          '22px',
+          { lineHeight: '28px', letterSpacing: '-0.02em', fontWeight: '400' },
+        ],
+        'headline-md': [
+          '20px',
+          { lineHeight: '28px', letterSpacing: '-0.02em', fontWeight: '400' },
+        ],
         'body-lg': ['17px', { lineHeight: '28px', fontWeight: '400' }],
         'body-md': ['15px', { lineHeight: '24px', fontWeight: '400' }],
         'body-sm': ['13px', { lineHeight: '20px', fontWeight: '400' }],
         'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.04em', fontWeight: '400' }],
         'label-sm': ['10px', { lineHeight: '14px', letterSpacing: '0.06em', fontWeight: '400' }],
-      }
+      },
     },
   },
   plugins: [],

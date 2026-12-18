@@ -59,16 +59,12 @@ const fatPct = Math.max(0, 100 - proteinPct - carbsPct);
       </div>
       <span class="text-outline-variant">·</span>
       <div class="flex flex-col">
-        <span class="font-mono text-headline-md text-primary font-bold">
-          {nutrition.carbs_g}g
-        </span>
+        <span class="font-mono text-headline-md text-primary font-bold">{nutrition.carbs_g}g</span>
         <span class="font-mono text-label-sm text-secondary uppercase">Carbos</span>
       </div>
       <span class="text-outline-variant">·</span>
       <div class="flex flex-col">
-        <span class="font-mono text-headline-md text-primary font-bold">
-          {nutrition.fat_g}g
-        </span>
+        <span class="font-mono text-headline-md text-primary font-bold">{nutrition.fat_g}g</span>
         <span class="font-mono text-label-sm text-secondary uppercase">Grasa</span>
       </div>
     </div>
@@ -76,9 +72,21 @@ const fatPct = Math.max(0, 100 - proteinPct - carbsPct);
     <!-- Barra visual segmentada proporcional -->
     <div class="w-full flex flex-col gap-1.5 pt-1 border-t border-surface-container">
       <div class="w-full h-1.5 bg-surface-container rounded-full overflow-hidden flex">
-        <div class="bg-primary h-full" style={`width: ${proteinPct}%;`} title={`Proteína ${proteinPct}%`}></div>
-        <div class="bg-secondary h-full" style={`width: ${carbsPct}%;`} title={`Carbohidratos ${carbsPct}%`}></div>
-        <div class="bg-outline-variant h-full" style={`width: ${fatPct}%;`} title={`Grasas ${fatPct}%`}></div>
+        <div
+          class="bg-primary h-full"
+          style={`width: ${proteinPct}%;`}
+          title={`Proteína ${proteinPct}%`}
+        ></div>
+        <div
+          class="bg-secondary h-full"
+          style={`width: ${carbsPct}%;`}
+          title={`Carbohidratos ${carbsPct}%`}
+        ></div>
+        <div
+          class="bg-outline-variant h-full"
+          style={`width: ${fatPct}%;`}
+          title={`Grasas ${fatPct}%`}
+        ></div>
       </div>
       <div class="flex items-center justify-between font-mono text-label-sm text-outline">
         <span class="flex items-center gap-1">

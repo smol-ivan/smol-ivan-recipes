@@ -10,17 +10,30 @@ import { mockRecipes } from '../../data/mockRecipes';
 const previewRecipe = mockRecipes[0];
 ---
 
-<PublicLayout title="Ingesta de Receta — Recetario Digital" description="Ingesta y normalización automatizada de recetas culinarias con IA.">
+<PublicLayout
+  title="Ingesta de Receta — Recetario Digital"
+  description="Ingesta y normalización automatizada de recetas culinarias con IA."
+>
   <main class="w-full max-w-5xl mx-auto px-4 sm:px-8 py-8 md:py-12 flex flex-col gap-10">
     <!-- SECCIÓN 1: ENCABEZADO Y BREADCRUMB -->
     <header class="flex flex-col border-b border-surface-container pb-8">
-      <nav aria-label="Ruta de navegación" class="flex items-center gap-2 mb-6 font-mono text-label-sm text-secondary uppercase tracking-wider">
-        <a class="inline-flex items-center gap-1 hover:text-primary transition-colors group" href="/">
-          <span class="material-symbols-outlined text-sm group-hover:-translate-x-1 transition-transform">arrow_back</span>
+      <nav
+        aria-label="Ruta de navegación"
+        class="flex items-center gap-2 mb-6 font-mono text-label-sm text-secondary uppercase tracking-wider"
+      >
+        <a
+          class="inline-flex items-center gap-1 hover:text-primary transition-colors group"
+          href="/"
+        >
+          <span class="material-symbols-outlined text-sm group-hover:-translate-x-1 transition-transform">
+            arrow_back
+          </span>
           VOLVER AL ARCHIVO
         </a>
         <span class="text-outline-variant">/</span>
-        <a class="hover:text-primary transition-colors" href="/?admin=true">GESTIÓN DE ARCHIVO</a>
+        <a class="hover:text-primary transition-colors" href="/?admin=true">
+          GESTIÓN DE ARCHIVO
+        </a>
         <span class="text-outline-variant">/</span>
         <span class="text-on-surface font-bold">NUEVA RECETA</span>
       </nav>
@@ -34,7 +47,8 @@ const previewRecipe = mockRecipes[0];
           Nueva receta
         </h1>
         <p class="text-secondary font-sans text-body-lg max-w-2xl mt-1 leading-relaxed">
-          Pega notas crudas, apuntes de cocina o sube una captura para normalizar estructura, tiempos y balance nutricional.
+          Pega notas crudas, apuntes de cocina o sube una captura para normalizar estructura,
+          tiempos y balance nutricional.
         </p>
       </div>
     </header>
@@ -43,7 +57,10 @@ const previewRecipe = mockRecipes[0];
     <section class="bg-surface-container-lowest border border-outline-variant rounded-lg p-6 md:p-8 flex flex-col gap-6 shadow-sm">
       <!-- Selector de Modo de Entrada -->
       <div class="flex flex-wrap items-center justify-between gap-4 border-b border-surface-container pb-5">
-        <div class="inline-flex p-1 bg-surface-container-low rounded border border-outline-variant" role="tablist">
+        <div
+          class="inline-flex p-1 bg-surface-container-low rounded border border-outline-variant"
+          role="tablist"
+        >
           <button
             id="tab-text"
             type="button"
@@ -74,7 +91,10 @@ const previewRecipe = mockRecipes[0];
       <!-- Modo 1: Área de Texto de Entrada -->
       <div id="text-input-container" class="flex flex-col gap-2">
         <div class="flex items-center justify-between">
-          <label class="font-mono text-label-md uppercase tracking-wider text-on-surface font-bold" for="raw-recipe-input">
+          <label
+            class="font-mono text-label-md uppercase tracking-wider text-on-surface font-bold"
+            for="raw-recipe-input"
+          >
             Texto crudo de notas o apuntes
           </label>
           <button
@@ -103,8 +123,12 @@ Preparación: secar la piel del salmón con papel absorbente 15 min antes. Mezcl
       <div id="image-input-container" class="hidden flex-col gap-4">
         <div class="border-2 border-dashed border-outline-variant rounded-lg p-8 sm:p-12 text-center flex flex-col items-center justify-center gap-3 bg-surface-container-low/40 hover:border-primary transition-colors cursor-pointer">
           <span class="material-symbols-outlined text-4xl text-secondary">cloud_upload</span>
-          <div class="font-mono text-body-md font-bold text-on-surface">Arrastra una captura de receta aquí</div>
-          <div class="font-mono text-label-sm text-secondary">Formatos compatibles: PNG, JPG, WEBP o capturas de pantalla</div>
+          <div class="font-mono text-body-md font-bold text-on-surface">
+            Arrastra una captura de receta aquí
+          </div>
+          <div class="font-mono text-label-sm text-secondary">
+            Formatos compatibles: PNG, JPG, WEBP o capturas de pantalla
+          </div>
           <input type="file" accept="image/*" class="hidden" id="image-file-input" />
           <button
             type="button"
@@ -176,7 +200,9 @@ Preparación: secar la piel del salmón con papel absorbente 15 min antes. Mezcl
 
           <!-- Selector de Escala Visual -->
           <div class="flex md:flex-col items-center md:items-end justify-between gap-2 shrink-0 p-3 bg-surface-container-low rounded border border-outline-variant">
-            <span class="font-mono text-label-sm text-secondary uppercase tracking-wider">ESCALA</span>
+            <span class="font-mono text-label-sm text-secondary uppercase tracking-wider">
+              ESCALA
+            </span>
             <div class="inline-flex items-center gap-1">
               <span class="font-mono text-label-md font-bold text-on-surface bg-surface-container-lowest px-3 py-1 rounded border border-outline-variant">
                 1x
@@ -190,8 +216,12 @@ Preparación: secar la piel del salmón con papel absorbente 15 min antes. Mezcl
         <div class="flex flex-wrap items-center gap-y-3 font-mono text-label-sm text-on-surface py-2 border-b border-surface-container">
           <div class="flex items-center gap-2 pr-6">
             <span class="text-secondary uppercase">TIEMPO:</span>
-            <span class="font-bold">{previewRecipe.time.prep_min + previewRecipe.time.cook_min} min</span>
-            <span class="text-secondary">({previewRecipe.time.prep_min}m prep · {previewRecipe.time.cook_min}m cocción)</span>
+            <span class="font-bold">
+              {previewRecipe.time.prep_min + previewRecipe.time.cook_min} min
+            </span>
+            <span class="text-secondary">
+              ({previewRecipe.time.prep_min}m prep · {previewRecipe.time.cook_min}m cocción)
+            </span>
           </div>
 
           <span class="hidden sm:inline-block w-px h-4 bg-outline-variant mr-6"></span>
@@ -226,7 +256,8 @@ Preparación: secar la piel del salmón con papel absorbente 15 min antes. Mezcl
             />
           </div>
           <figcaption class="p-3 bg-surface-container-low border-t border-outline-variant font-mono text-label-sm text-secondary uppercase tracking-wider">
-            {previewRecipe.image.caption} · TEMP DE COCCIÓN INTERNA OBJETIVO: {previewRecipe.image.target_internal_temp_c}°C
+            {previewRecipe.image.caption} · TEMP DE COCCIÓN INTERNA OBJETIVO:{' '}
+            {previewRecipe.image.target_internal_temp_c}°C
           </figcaption>
         </figure>
 
@@ -303,7 +334,8 @@ Preparación: secar la piel del salmón con papel absorbente 15 min antes. Mezcl
 
     // Alternar pestañas Pegar texto vs Subir captura
     tabText?.addEventListener('click', () => {
-      tabText.className = 'inline-flex items-center gap-2 px-4 py-2 font-mono text-label-md font-bold bg-primary text-on-primary rounded shadow-sm transition-all cursor-pointer';
+      tabText.className =
+        'inline-flex items-center gap-2 px-4 py-2 font-mono text-label-md font-bold bg-primary text-on-primary rounded shadow-sm transition-all cursor-pointer';
       tabImage?.classList.remove('bg-primary', 'text-on-primary', 'font-bold');
       tabImage?.classList.add('text-secondary', 'hover:text-on-surface');
       textContainer?.classList.remove('hidden');
@@ -311,7 +343,8 @@ Preparación: secar la piel del salmón con papel absorbente 15 min antes. Mezcl
     });
 
     tabImage?.addEventListener('click', () => {
-      tabImage.className = 'inline-flex items-center gap-2 px-4 py-2 font-mono text-label-md font-bold bg-primary text-on-primary rounded shadow-sm transition-all cursor-pointer';
+      tabImage.className =
+        'inline-flex items-center gap-2 px-4 py-2 font-mono text-label-md font-bold bg-primary text-on-primary rounded shadow-sm transition-all cursor-pointer';
       tabText?.classList.remove('bg-primary', 'text-on-primary', 'font-bold');
       tabText?.classList.add('text-secondary', 'hover:text-on-surface');
       textContainer?.classList.add('hidden');
@@ -331,7 +364,8 @@ Preparación: secar la piel del salmón con papel absorbente 15 min antes. Mezcl
       setTimeout(() => {
         if (processBtn) {
           processBtn.removeAttribute('disabled');
-          processBtn.innerHTML = '<span>PROCESAR CON IA</span><span class="material-symbols-outlined text-base">arrow_forward</span>';
+          processBtn.innerHTML =
+            '<span>PROCESAR CON IA</span><span class="material-symbols-outlined text-base">arrow_forward</span>';
         }
         if (processStatus) {
           processStatus.textContent = 'Contenido normalizado exitosamente';
@@ -350,7 +384,9 @@ Preparación: secar la piel del salmón con papel absorbente 15 min antes. Mezcl
 
     // Descartar borrador
     discardBtn?.addEventListener('click', () => {
-      if (confirm('¿Deseas descartar este borrador? Se perderán las modificaciones no guardadas.')) {
+      if (
+        confirm('¿Deseas descartar este borrador? Se perderán las modificaciones no guardadas.')
+      ) {
         window.location.href = '/?admin=true';
       }
     });
