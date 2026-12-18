@@ -1,12 +1,9 @@
 ---
-import PublicLayout from '../../layouts/PublicLayout.astro';
+import AdminLayout from '../../layouts/AdminLayout.astro';
 ---
 
-<PublicLayout
-  title="Ingesta de Receta — Recetario Digital"
-  description="Ingesta y normalización automatizada de recetas culinarias con IA."
->
-  <main class="w-full max-w-5xl mx-auto px-4 sm:px-8 py-8 md:py-12 flex flex-col gap-10">
+<AdminLayout title="Ingesta">
+  <div class="w-full max-w-5xl mx-auto flex flex-col gap-10">
     <!-- SECCIÓN 1: ENCABEZADO Y BREADCRUMB -->
     <header class="flex flex-col border-b border-surface-container pb-8">
       <nav
@@ -208,8 +205,8 @@ Preparación: secar la piel del salmón con papel absorbente 15 min antes. Mezcl
         </button>
       </div>
     </footer>
-  </main>
-</PublicLayout>
+  </div>
+</AdminLayout>
 
 <script>
   function setupRecipeIngest() {

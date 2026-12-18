@@ -1,0 +1,9 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import RecipeList from '../../components/admin/RecipeList';
+---
+
+<AdminLayout title="Recetas">
+  <!-- Rendered only in the browser: it reads every recipe, drafts included, from the API. -->
+  <RecipeList client:only="preact" />
+</AdminLayout>
