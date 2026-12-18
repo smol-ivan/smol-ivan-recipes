@@ -1,8 +1,9 @@
 """Recipe nutrition, computed from ingredient quantities. Pure: no database, no I/O.
 
-Nutrition is never stored (decision D7). A recipe's totals are the sum, over its non-optional
-ingredients, of ``quantity_g / 100 * nutrients_per_100g``; per-serving values divide the total
-by the number of servings.
+Nutrition is never stored (decision D7). A recipe's totals are the sum, over the ingredients that
+are eaten, of ``quantity_g / 100 * nutrients_per_100g``; per-serving values divide the total by
+the number of servings. Optional ingredients (may be left out) and discarded ones (strained or
+thrown away, such as the kombu of a broth) do not count.
 
 All arithmetic is done in ``Decimal`` and rounding happens once, at the end: per-serving values
 are derived from the unrounded total, so rounding errors do not compound.
@@ -65,6 +66,11 @@ class IngredientLine:
     quantity_g: Decimal
     per_100g: Nutrients
     optional: bool = False
+    discarded: bool = False
+
+    @property
+    def eaten(self) -> bool:
+        return not (self.optional or self.discarded)
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,13 +80,14 @@ class RecipeNutrition:
 
 
 def calculate(lines: Iterable[IngredientLine], servings: int) -> RecipeNutrition:
-    """Total and per-serving nutrition, rounded. Optional ingredients do not count."""
+    """Total and per-serving nutrition, rounded. Optional and discarded ingredients do not
+    count."""
     if servings <= 0:
         raise ValueError(f"servings must be positive, got {servings}")
 
     total = Nutrients()
     for line in lines:
-        if line.optional:
+        if not line.eaten:
             continue
         total += line.per_100g.scale(line.quantity_g / HUNDRED)
 

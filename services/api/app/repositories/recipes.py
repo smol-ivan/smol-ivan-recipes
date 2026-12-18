@@ -182,6 +182,7 @@ def to_detail(recipe: Recipe) -> RecipeDetail:
                 quantity_g=line.quantity_g,
                 per_100g=nutrients_of(line.ingredient),
                 optional=line.optional,
+                discarded=line.discarded,
             )
             for line in recipe.ingredients
         ),
@@ -201,6 +202,7 @@ def to_detail(recipe: Recipe) -> RecipeDetail:
                 note=line.note,
                 group_name=line.group_name,
                 optional=line.optional,
+                discarded=line.discarded,
             )
             for line in recipe.ingredients
         ],

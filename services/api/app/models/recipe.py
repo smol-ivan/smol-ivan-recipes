@@ -129,6 +129,9 @@ class RecipeIngredient(Base):
     group_name: Mapped[str | None] = mapped_column(Text)
     position: Mapped[int] = mapped_column(Integer)
     optional: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # Strained or thrown away, not eaten (kombu in a broth, pasta water): listed and bought, but
+    # adds no nutrition.
+    discarded: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
     recipe: Mapped[Recipe] = relationship(back_populates="ingredients")
     ingredient: Mapped[Ingredient] = relationship(lazy="raise")

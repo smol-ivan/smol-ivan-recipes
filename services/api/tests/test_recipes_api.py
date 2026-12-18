@@ -128,6 +128,41 @@ async def test_numeric_fields_are_json_numbers(
         assert is_number(line["display_quantity"]), line
 
 
+async def test_discarded_ingredients_are_listed_but_add_no_nutrition(
+    client: httpx.AsyncClient, ingredient_ids: dict[str, int]
+) -> None:
+    body = _recipe(
+        ingredient_ids,
+        ingredients=[
+            {"ingredient_id": ingredient_ids["salmón"], "quantity_g": 400},
+            {
+                "ingredient_id": ingredient_ids["salsa de soya"],
+                "quantity_g": 100,
+                "discarded": True,
+            },
+        ],
+    )
+    created = await _create(client, body)
+
+    assert [line["discarded"] for line in created["ingredients"]] == [False, True]
+    assert created["nutrition"]["total"]["kcal"] == 832  # salmon only: 208 * 4
+    assert created["nutrition"]["total"]["sodium_mg"] == 236
+
+    patched = await client.patch(
+        "/recipes/salmon-con-soya",
+        json={
+            "ingredients": [
+                {"ingredient_id": ingredient_ids["salmón"], "quantity_g": 400},
+                {"ingredient_id": ingredient_ids["salsa de soya"], "quantity_g": 100},
+            ]
+        },
+    )
+
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["ingredients"][1]["discarded"] is False
+    assert patched.json()["nutrition"]["total"]["kcal"] == 885  # 832 + 53
+
+
 async def test_duplicate_slug_conflicts(
     client: httpx.AsyncClient, ingredient_ids: dict[str, int]
 ) -> None:

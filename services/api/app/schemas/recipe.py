@@ -28,6 +28,13 @@ class RecipeIngredientIn(BaseModel):
     note: NonEmptyStr | None = None
     group_name: NonEmptyStr | None = Field(default=None, description="Ingredient group heading.")
     optional: bool = Field(default=False, description="Optional ingredients add no nutrition.")
+    discarded: bool = Field(
+        default=False,
+        description=(
+            "Strained or thrown away, not eaten (for example the kombu of a broth). Listed and "
+            "bought, but adds no nutrition."
+        ),
+    )
 
 
 class StepIn(BaseModel):
@@ -113,8 +120,8 @@ class NutritionValues(BaseModel):
 
 
 class RecipeNutritionRead(BaseModel):
-    """Computed from the ingredients on every request; never stored. Optional ingredients do
-    not count."""
+    """Computed from the ingredients on every request; never stored. Optional and discarded
+    ingredients do not count."""
 
     total: NutritionValues
     per_serving: NutritionValues
@@ -130,6 +137,7 @@ class RecipeIngredientRead(BaseModel):
     note: str | None
     group_name: str | None
     optional: bool
+    discarded: bool
 
 
 class StepRead(BaseModel):

@@ -123,3 +123,45 @@ def test_recipe_without_ingredients() -> None:
 def test_servings_must_be_positive(servings: int) -> None:
     with pytest.raises(ValueError, match="servings must be positive"):
         calculate([IngredientLine(quantity_g=D(100), per_100g=RICE)], servings=servings)
+
+
+def test_discarded_ingredients_do_not_count() -> None:
+    # Like the kombu of a broth: listed in the recipe, strained out before eating.
+    lines = [
+        IngredientLine(quantity_g=D(100), per_100g=RICE),
+        IngredientLine(quantity_g=D(10), per_100g=OIL, discarded=True),
+    ]
+
+    result = calculate(lines, servings=2)
+
+    assert result.total == calculate([lines[0]], servings=2).total
+    assert result.per_serving.kcal == D(180)
+
+
+def test_optional_and_discarded_together_do_not_count() -> None:
+    lines = [
+        IngredientLine(quantity_g=D(100), per_100g=RICE),
+        IngredientLine(quantity_g=D(10), per_100g=OIL, optional=True, discarded=True),
+        IngredientLine(quantity_g=D(2), per_100g=SALT, discarded=True),
+    ]
+
+    total = calculate(lines, servings=1).total
+
+    assert total.kcal == D(360)
+    assert total.sodium_mg == D(5)  # only the rice's own sodium
+
+
+def test_only_discarded_ingredients_gives_zero() -> None:
+    lines = [IngredientLine(quantity_g=D(2000), per_100g=SALT, discarded=True)]
+
+    assert calculate(lines, servings=2).per_serving == Nutrients().rounded()
+
+
+@pytest.mark.parametrize(
+    ("optional", "discarded", "eaten"),
+    [(False, False, True), (True, False, False), (False, True, False), (True, True, False)],
+)
+def test_eaten_flag(optional: bool, discarded: bool, eaten: bool) -> None:
+    line = IngredientLine(quantity_g=D(1), per_100g=RICE, optional=optional, discarded=discarded)
+
+    assert line.eaten is eaten
