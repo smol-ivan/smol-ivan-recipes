@@ -4,7 +4,7 @@
 
 ## 1. Resumen
 
-Es un **prototipo de frontend estático** en Astro con datos *mock* hardcodeados. Hoy:
+Es un **prototipo de frontend estático** en Astro con datos _mock_ hardcodeados. Hoy:
 
 - Muestra una portada con grilla de 6 recetas, filtro por categoría (en cliente), y una página de detalle por receta (ingredientes, pasos, nutrición, notas).
 - Escala cantidades de ingredientes con un multiplicador de porciones (JS en cliente).
@@ -14,40 +14,40 @@ No hay base de datos, API, backend, persistencia, CI/CD, Docker ni IaC. Avance: 
 
 ## 2. Stack
 
-| Capa | Tecnología | Versión (`package.json` / lockfile) |
-|---|---|---|
-| Framework | Astro (modo `static`, sin adapter) | `^7.3.3` |
-| Estilos | Tailwind CSS v4 vía `@tailwindcss/vite` | `^4.3.3` |
-| Lenguaje | TypeScript (`astro/tsconfigs/strict`) | `^5.9.3` |
-| Type-check | `@astrojs/check` | `^0.9.10` |
-| E2E / capturas | `@playwright/test` | `^1.64.0` |
-| Runtime | Node | `>=22.12.0` (engines); flake usa `nodejs_24` |
-| Gestor | pnpm 12.x (`pnpm-lock.yaml`, `pnpm-workspace.yaml`) | — |
-| Entorno | Nix flake + direnv (`flake.nix`, `.envrc`) | nixos-unstable |
-| Fuentes/iconos | Google Fonts (Geist, Space Mono) y Material Symbols, por CDN | — |
+| Capa           | Tecnología                                                   | Versión (`package.json` / lockfile)          |
+| -------------- | ------------------------------------------------------------ | -------------------------------------------- |
+| Framework      | Astro (modo `static`, sin adapter)                           | `^7.3.3`                                     |
+| Estilos        | Tailwind CSS v4 vía `@tailwindcss/vite`                      | `^4.3.3`                                     |
+| Lenguaje       | TypeScript (`astro/tsconfigs/strict`)                        | `^5.9.3`                                     |
+| Type-check     | `@astrojs/check`                                             | `^0.9.10`                                    |
+| E2E / capturas | `@playwright/test`                                           | `^1.64.0`                                    |
+| Runtime        | Node                                                         | `>=22.12.0` (engines); flake usa `nodejs_24` |
+| Gestor         | pnpm 12.x (`pnpm-lock.yaml`, `pnpm-workspace.yaml`)          | —                                            |
+| Entorno        | Nix flake + direnv (`flake.nix`, `.envrc`)                   | nixos-unstable                               |
+| Fuentes/iconos | Google Fonts (Geist, Space Mono) y Material Symbols, por CDN | —                                            |
 
 Base de datos: **ninguna**. Dependencias de runtime: solo Astro y Tailwind.
 
 ## 3. Estructura
 
-| Ruta | Qué hace |
-|---|---|
-| `astro.config.mjs` | Config mínima: plugin Tailwind en Vite. Sin `output`/adapter/`site`. |
-| `tailwind.config.mjs` | Tema de diseño (colores tipo Material, tipografías, spacing). Con Tailwind v4 conviene verificar que se esté cargando (ver §7). |
-| `src/types/recipe.ts` | Interfaces TS del modelo `Recipe` y derivados. |
-| `src/data/mockRecipes.ts` | 6 recetas hardcodeadas + `getRecipeWithMeta(slug)` (código, tiempo total, %VDR, % macros, prev/next). |
-| `src/pages/index.astro` | Portada: grilla de recetas, tabs de categoría, paginación decorativa. |
-| `src/pages/recetas/[slug].astro` | Detalle de receta (`getStaticPaths` desde el mock) + JS de escalado y checklist. |
-| `src/pages/recetas/nueva.astro` | Maqueta de ingesta "con IA" (texto/captura). No llama a ningún modelo. |
-| `src/pages/login.astro` | Maqueta de login. |
-| `src/pages/admin/index.astro` | Redirige a `/?admin=true`. |
-| `src/layouts/Layout.astro`, `PublicLayout.astro` | Layouts. `PublicLayout` además implementa el "modo admin" en cliente. |
-| `src/components/` | `Navbar`, `RecipeCard`, `CategoryTabs`, `RecipeIngredients`, `RecipeSteps`, `RecipeNutrition`, `ChefNotes`. `Welcome.astro` es resto del starter. |
-| `src/styles/global.css` | Estilos globales / reglas `.admin-only`. |
-| `e2e/screenshots.spec.ts`, `playwright.config.ts` | Script de capturas de pantalla (desktop y móvil) de 5 páginas. **No son tests de aserción.** |
-| `flake.nix`, `flake.lock`, `.envrc` | Entorno de desarrollo reproducible (Node 24 + pnpm). |
-| `AGENTS.md` (`CLAUDE.md` es symlink) | Instrucciones para el agente (dev server en background, enlaces a docs de Astro). |
-| `README.md` | **Sigue siendo el del starter de Astro** (ver §6). |
+| Ruta                                              | Qué hace                                                                                                                                          |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `astro.config.mjs`                                | Config mínima: plugin Tailwind en Vite. Sin `output`/adapter/`site`.                                                                              |
+| `tailwind.config.mjs`                             | Tema de diseño (colores tipo Material, tipografías, spacing). Con Tailwind v4 conviene verificar que se esté cargando (ver §7).                   |
+| `src/types/recipe.ts`                             | Interfaces TS del modelo `Recipe` y derivados.                                                                                                    |
+| `src/data/mockRecipes.ts`                         | 6 recetas hardcodeadas + `getRecipeWithMeta(slug)` (código, tiempo total, %VDR, % macros, prev/next).                                             |
+| `src/pages/index.astro`                           | Portada: grilla de recetas, tabs de categoría, paginación decorativa.                                                                             |
+| `src/pages/recetas/[slug].astro`                  | Detalle de receta (`getStaticPaths` desde el mock) + JS de escalado y checklist.                                                                  |
+| `src/pages/recetas/nueva.astro`                   | Maqueta de ingesta "con IA" (texto/captura). No llama a ningún modelo.                                                                            |
+| `src/pages/login.astro`                           | Maqueta de login.                                                                                                                                 |
+| `src/pages/admin/index.astro`                     | Redirige a `/?admin=true`.                                                                                                                        |
+| `src/layouts/Layout.astro`, `PublicLayout.astro`  | Layouts. `PublicLayout` además implementa el "modo admin" en cliente.                                                                             |
+| `src/components/`                                 | `Navbar`, `RecipeCard`, `CategoryTabs`, `RecipeIngredients`, `RecipeSteps`, `RecipeNutrition`, `ChefNotes`. `Welcome.astro` es resto del starter. |
+| `src/styles/global.css`                           | Estilos globales / reglas `.admin-only`.                                                                                                          |
+| `e2e/screenshots.spec.ts`, `playwright.config.ts` | Script de capturas de pantalla (desktop y móvil) de 5 páginas. **No son tests de aserción.**                                                      |
+| `flake.nix`, `flake.lock`, `.envrc`               | Entorno de desarrollo reproducible (Node 24 + pnpm).                                                                                              |
+| `AGENTS.md` (`CLAUDE.md` es symlink)              | Instrucciones para el agente (dev server en background, enlaces a docs de Astro).                                                                 |
+| `README.md`                                       | **Sigue siendo el del starter de Astro** (ver §6).                                                                                                |
 
 ## 4. Modelo de datos
 
@@ -81,12 +81,14 @@ IngredientItem { name: string; amount: number; unit: string; note?: string }
 ## 5. Funcionalidades
 
 **Funciona (verificado por build y lectura de código):**
+
 - `pnpm build` genera 10 páginas estáticas sin errores (≈0.5 s).
 - Listado, detalle por slug, navegación prev/next, cálculo de %VDR (sobre 2000 kcal fijas) y % de macros.
 - Escalado de cantidades y checklist de ingredientes (JS en cliente, `[slug].astro`).
 - Filtro por categoría en cliente (`CategoryTabs.astro`).
 
 **A medias / maqueta:**
+
 - **Login** (`login.astro`): cualquier texto no vacío "autentica"; solo escribe `localStorage.isAdmin` y la cookie `admin=true`.
 - **Modo admin** (`PublicLayout.astro`): se activa con `?admin=true` en la URL, sin ninguna comprobación. Solo muestra/oculta elementos con CSS (`.admin-only`). **No es seguridad.**
 - **Nueva receta** (`nueva.astro`): el botón "Procesar con IA" es un `setTimeout`; la vista previa siempre muestra `mockRecipes[0]`; "Guardar" hace `alert()` y redirige, sin guardar nada. La pestaña "Subir captura" no hace nada con archivos.
@@ -95,6 +97,7 @@ IngredientItem { name: string; amount: number; unit: string; note?: string }
 - Escalado: `calculated.toFixed(1)` aplica a cualquier unidad (p. ej. "0.5 diente"); no ajusta los pasos ni la nutrición.
 
 **Roto / sin probar:**
+
 - Los tests de Playwright **no se ejecutaron** (requieren navegadores instalados y levantar el dev server; no se hizo para no ensuciar el entorno). No hay constancia de que hayan corrido en CI.
 - `/admin` es una redirección con `meta refresh` de 2 s en el build estático (`dist/admin/index.html`), no un 302 real.
 - Las imágenes de receta (6) apuntan a URLs `lh3.googleusercontent.com/aida-public/...` externas, tomadas de un prototipo generado; pueden caducar o romperse.
@@ -102,18 +105,18 @@ IngredientItem { name: string; amount: number; unit: string; note?: string }
 
 ## 6. Infraestructura y DevOps
 
-| Elemento | Estado |
-|---|---|
-| Entorno de dev reproducible | ✅ `flake.nix` + `.envrc` (Node 24, pnpm). |
-| Dockerfile / compose | ❌ No existe. |
-| CI/CD (`.github/workflows`) | ❌ No existe. |
-| IaC (Terraform, etc.) | ❌ No existe. |
-| Despliegue | ❌ Ninguno definido. `astro.config.mjs` no tiene `site` ni adapter; hoy solo produce `dist/` estático. Un backend/API (necesario para tracker y MCP) requeriría salir de lo estático. |
-| Variables de entorno | Ninguna usada en el código. `.gitignore` ya excluye `.env`/`.env.production`; no hay `.env.example`. |
-| README | ❌ Es el del starter de Astro sin modificar; no describe el proyecto. |
-| Docs / ADRs / roadmap | ❌ No hay (este es el primer archivo en `docs/`). |
-| Lockfile / supply chain | ✅ `pnpm-lock.yaml`; ⚠️ `pnpm-workspace.yaml` permite scripts de build de `esbuild` y `sharp` (el `package.json` solo declara `esbuild` en `allowScripts`; `sharp` no es dependencia directa). |
-| Observabilidad, healthchecks, backups | ❌ N/A por ahora. |
+| Elemento                              | Estado                                                                                                                                                                                         |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Entorno de dev reproducible           | ✅ `flake.nix` + `.envrc` (Node 24, pnpm).                                                                                                                                                     |
+| Dockerfile / compose                  | ❌ No existe.                                                                                                                                                                                  |
+| CI/CD (`.github/workflows`)           | ❌ No existe.                                                                                                                                                                                  |
+| IaC (Terraform, etc.)                 | ❌ No existe.                                                                                                                                                                                  |
+| Despliegue                            | ❌ Ninguno definido. `astro.config.mjs` no tiene `site` ni adapter; hoy solo produce `dist/` estático. Un backend/API (necesario para tracker y MCP) requeriría salir de lo estático.          |
+| Variables de entorno                  | Ninguna usada en el código. `.gitignore` ya excluye `.env`/`.env.production`; no hay `.env.example`.                                                                                           |
+| README                                | ❌ Es el del starter de Astro sin modificar; no describe el proyecto.                                                                                                                          |
+| Docs / ADRs / roadmap                 | ❌ No hay (este es el primer archivo en `docs/`).                                                                                                                                              |
+| Lockfile / supply chain               | ✅ `pnpm-lock.yaml`; ⚠️ `pnpm-workspace.yaml` permite scripts de build de `esbuild` y `sharp` (el `package.json` solo declara `esbuild` en `allowScripts`; `sharp` no es dependencia directa). |
+| Observabilidad, healthchecks, backups | ❌ N/A por ahora.                                                                                                                                                                              |
 
 ## 7. Calidad
 
@@ -133,7 +136,7 @@ IngredientItem { name: string; amount: number; unit: string; note?: string }
 
 ## 8. Partes con IA
 
-**No hay ninguna integración real.** Solo hay *texto de interfaz* que promete IA: "Ingesta y normalización automatizada de recetas culinarias con IA" (`nueva.astro`, meta description), "PARSER V2.4 · NLP CULINARIO" y el botón "PROCESAR CON IA", que ejecuta un `setTimeout` de 700 ms. No hay SDK, claves, endpoints, prompts ni dependencias de modelos. Tampoco hay servidor donde alojar esa llamada (el sitio es estático).
+**No hay ninguna integración real.** Solo hay _texto de interfaz_ que promete IA: "Ingesta y normalización automatizada de recetas culinarias con IA" (`nueva.astro`, meta description), "PARSER V2.4 · NLP CULINARIO" y el botón "PROCESAR CON IA", que ejecuta un `setTimeout` de 700 ms. No hay SDK, claves, endpoints, prompts ni dependencias de modelos. Tampoco hay servidor donde alojar esa llamada (el sitio es estático).
 
 ## 9. Riesgos y decisiones a revisar antes de seguir
 

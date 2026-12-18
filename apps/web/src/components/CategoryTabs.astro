@@ -13,7 +13,10 @@ const { categories, activeCategory = 'Todas' } = Astro.props;
 ---
 
 <nav aria-label="Filtro de categorías" class="mt-8 md:mt-10">
-  <div class="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none" id="category-tabs-container">
+  <div
+    class="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none"
+    id="category-tabs-container"
+  >
     {categories.map((cat) => {
       const isActive = cat.name === activeCategory;
       return (
@@ -57,20 +60,32 @@ const { categories, activeCategory = 'Todas' } = Astro.props;
         // Actualizar apariencia de los botones con clases del tema
         tabButtons.forEach((b) => {
           b.classList.remove('is-active', 'bg-primary', 'text-on-primary');
-          b.classList.add('bg-surface-container-lowest', 'border', 'border-outline-variant', 'text-on-surface');
+          b.classList.add(
+            'bg-surface-container-lowest',
+            'border',
+            'border-outline-variant',
+            'text-on-surface',
+          );
 
           const countSpan = b.querySelector('.category-count');
           if (countSpan) {
-            countSpan.className = 'category-count text-label-sm px-1.5 py-0.5 rounded-full transition-colors text-outline group-hover:text-on-surface';
+            countSpan.className =
+              'category-count text-label-sm px-1.5 py-0.5 rounded-full transition-colors text-outline group-hover:text-on-surface';
           }
         });
 
         btn.classList.add('is-active', 'bg-primary', 'text-on-primary');
-        btn.classList.remove('bg-surface-container-lowest', 'border', 'border-outline-variant', 'text-on-surface');
+        btn.classList.remove(
+          'bg-surface-container-lowest',
+          'border',
+          'border-outline-variant',
+          'text-on-surface',
+        );
 
         const activeCount = btn.querySelector('.category-count');
         if (activeCount) {
-          activeCount.className = 'category-count text-label-sm px-1.5 py-0.5 rounded-full transition-colors bg-surface-container-highest/20 text-on-primary';
+          activeCount.className =
+            'category-count text-label-sm px-1.5 py-0.5 rounded-full transition-colors bg-surface-container-highest/20 text-on-primary';
         }
 
         // Filtrar tarjetas en el cliente

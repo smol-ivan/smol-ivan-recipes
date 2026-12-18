@@ -25,7 +25,8 @@ export const mockRecipes: Recipe[] = [
     },
     image: {
       src: 'https://lh3.googleusercontent.com/aida-public/AB6AXuCo4SN0aRb-Gu1gzSkGxqJFzi_tXN-nxoibw3CrkTaHxOaxWYl29WK0RPNcx1zxHMvRzo07LSJC7Cv8PDBJO-Mcn_AthbMpfgFIEi8lSUaydfPnBsYlKdJPOLtYrmTqtYPgAKbbDqi-d_gD1uNWiaTb2As9aXU1m91W1pte9JSqzUVyXNm7Fv0ae9fGkOHsAhWtfgpnVH_EwG5sINChm6vPhuzX0aB29QviDAMgChwiZNADDBq45knK',
-      caption: 'FIG 01. SALMÓN DEL ATLÁNTICO SELLADO CON REDUCCIÓN DE SHOYU Y MIRIN A FUEGO DIRECTO',
+      caption:
+        'FIG 01. SALMÓN DEL ATLÁNTICO SELLADO CON REDUCCIÓN DE SHOYU Y MIRIN A FUEGO DIRECTO',
       target_internal_temp_c: 52,
     },
     ingredient_groups: [
@@ -438,7 +439,10 @@ export function getRecipeWithMeta(slug: string) {
   const recipe = mockRecipes[index];
   const code = `REC-${String(index + 1).padStart(3, '0')}`;
 
-  const prev = index > 0 ? { title: mockRecipes[index - 1].title, slug: mockRecipes[index - 1].slug } : undefined;
+  const prev =
+    index > 0
+      ? { title: mockRecipes[index - 1].title, slug: mockRecipes[index - 1].slug }
+      : undefined;
   const next =
     index < mockRecipes.length - 1
       ? { title: mockRecipes[index + 1].title, slug: mockRecipes[index + 1].slug }

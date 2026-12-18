@@ -47,11 +47,15 @@ const alphabet = ['A', 'B', 'C', 'D', 'E', 'F'];
                   />
                   <span class="ingredient-name text-on-surface group-hover:text-primary transition-colors select-none">
                     {item.name}
-                    {item.note && <span class="text-outline text-body-sm block italic">({item.note})</span>}
+                    {item.note && (
+                      <span class="text-outline text-body-sm block italic">({item.note})</span>
+                    )}
                   </span>
                 </label>
                 <div class="font-mono text-label-md text-primary shrink-0 whitespace-nowrap bg-surface-container px-2 py-0.5 rounded">
-                  <span class="ingredient-val" data-base={item.amount}>{item.amount}</span>{' '}
+                  <span class="ingredient-val" data-base={item.amount}>
+                    {item.amount}
+                  </span>{' '}
                   <span class="ingredient-unit">{item.unit}</span>
                 </div>
               </li>

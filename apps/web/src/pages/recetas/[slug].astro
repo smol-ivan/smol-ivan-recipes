@@ -31,7 +31,10 @@ const { recipe, meta } = recipeData;
   <main class="max-w-[1200px] mx-auto px-6 md:px-12 py-8 md:py-12">
     <div class="flex flex-col w-full">
       <!-- Breadcrumbs & Barra de utilidades -->
-      <nav aria-label="Ruta de navegación" class="flex flex-wrap items-center justify-between gap-4 py-space-sm mb-space-lg">
+      <nav
+        aria-label="Ruta de navegación"
+        class="flex flex-wrap items-center justify-between gap-4 py-space-sm mb-space-lg"
+      >
         <a
           href="/"
           class="inline-flex items-center gap-2 text-on-surface-variant hover:text-primary transition-colors group"
@@ -53,7 +56,10 @@ const { recipe, meta } = recipeData;
         <!-- Controles de utilidad: Escala de porciones, guardado e impresión -->
         <div class="flex items-center gap-3">
           <div class="flex items-center bg-surface-container-low px-2 py-1 rounded">
-            <label for="scale-input" class="font-mono text-label-sm text-secondary mr-2 cursor-pointer">
+            <label
+              for="scale-input"
+              class="font-mono text-label-sm text-secondary mr-2 cursor-pointer"
+            >
               ESCALA:
             </label>
             <div class="inline-flex items-center bg-surface-container-lowest border border-outline-variant rounded px-1.5 py-0.5 shadow-sm">
@@ -123,7 +129,9 @@ const { recipe, meta } = recipeData;
 
             <div class="flex items-center gap-1.5 px-5 border-r border-surface-container-high">
               <span class="uppercase tracking-wider text-outline">Rendimiento:</span>
-              <span class="text-primary font-medium" id="servings-count">{recipe.servings}</span>
+              <span class="text-primary font-medium" id="servings-count">
+                {recipe.servings}
+              </span>
               <span class="text-primary font-medium">porciones</span>
             </div>
 
@@ -245,7 +253,8 @@ const { recipe, meta } = recipeData;
 
         if (servingsDisplay) {
           const totalServings = baseServings * factor;
-          servingsDisplay.textContent = totalServings % 1 === 0 ? totalServings.toString() : totalServings.toFixed(1);
+          servingsDisplay.textContent =
+            totalServings % 1 === 0 ? totalServings.toString() : totalServings.toFixed(1);
         }
 
         valueSpans.forEach((span) => {
