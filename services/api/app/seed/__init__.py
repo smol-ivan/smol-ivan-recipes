@@ -1,6 +1,9 @@
 """Load the seed data (the six mock recipes and their ingredients). Run with
 ``uv run python -m app.seed``.
 
+For local development and tests only. It overwrites the seed recipes and ingredients, so it must
+never run against production: it refuses to when APP_ENV is "production".
+
 Idempotent: ingredients are matched by name and recipes by slug and updated in place, so running
 it again leaves the same data (recipe and ingredient ids and ``created_at`` included; a recipe's
 ingredient lines, steps and notes are rewritten). Recipes and ingredients that are not in the
@@ -27,6 +30,10 @@ from app.seed.data import INGREDIENTS, RECIPES, IngredientSeed, RecipeSeed
 from app.units import to_grams
 
 
+class SeedRefusedError(RuntimeError):
+    """The seed was asked to run in production."""
+
+
 @dataclass
 class SeedResult:
     ingredients_created: int = 0
@@ -35,8 +42,17 @@ class SeedResult:
     recipes_updated: int = 0
 
 
-async def seed(session: AsyncSession) -> SeedResult:
-    """Insert or update every seed ingredient and recipe, and commit."""
+async def seed(session: AsyncSession, *, app_env: str) -> SeedResult:
+    """Insert or update every seed ingredient and recipe, and commit.
+
+    Raises :class:`SeedRefusedError`, before touching the database, when ``app_env`` is
+    ``"production"``.
+    """
+    if app_env.strip().lower() == "production":
+        raise SeedRefusedError(
+            "Refusing to seed: APP_ENV is 'production'. The seed overwrites data and is only "
+            "for local development and tests."
+        )
     result = SeedResult()
     ingredients: dict[str, Ingredient] = {}
     for item in INGREDIENTS:
@@ -138,6 +154,7 @@ async def _upsert_recipe(
                     group_name=group.name,
                     position=position,
                     optional=line.optional,
+                    discarded=line.discarded,
                 )
             )
             position += 1

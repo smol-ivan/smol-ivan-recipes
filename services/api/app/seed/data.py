@@ -338,6 +338,7 @@ class LineSeed:
     unit: str
     note: str | None = None
     optional: bool = False
+    discarded: bool = False
 
 
 @dataclass(frozen=True)
@@ -378,8 +379,17 @@ class RecipeSeed:
     notes: tuple[NoteSeed, ...] = ()
 
 
-def _line(ingredient: str, quantity: str | int, unit: str, note: str | None = None) -> LineSeed:
-    return LineSeed(ingredient=ingredient, quantity=D(quantity), unit=unit, note=note)
+def _line(
+    ingredient: str,
+    quantity: str | int,
+    unit: str,
+    note: str | None = None,
+    *,
+    discarded: bool = False,
+) -> LineSeed:
+    return LineSeed(
+        ingredient=ingredient, quantity=D(quantity), unit=unit, note=note, discarded=discarded
+    )
 
 
 _IMAGE = "https://lh3.googleusercontent.com/aida-public/"
@@ -577,7 +587,8 @@ RECIPES: tuple[RecipeSeed, ...] = (
                 (
                     _line("hongo shiitake deshidratado", 8, "pieza"),
                     _line("agua", 1000, "ml", "filtrada, fría"),
-                    _line("alga kombu", 10, "g", "en tira"),
+                    # Strained out with the muslin (step 2): adds no nutrition.
+                    _line("alga kombu", 10, "g", "en tira", discarded=True),
                 ),
             ),
             GroupSeed(
@@ -624,7 +635,8 @@ RECIPES: tuple[RecipeSeed, ...] = (
                 "Pasta & Cocción",
                 (
                     _line("pasta seca", 200, "g", "spaghettoni de trigo duro"),
-                    _line("agua", 2000, "ml", "para hervir, con sal moderada"),
+                    # Cooking water, drained: adds no nutrition.
+                    _line("agua", 2000, "ml", "para hervir, con sal moderada", discarded=True),
                 ),
             ),
             GroupSeed(
@@ -725,7 +737,8 @@ RECIPES: tuple[RecipeSeed, ...] = (
             GroupSeed(
                 "Infusión Base",
                 (
-                    _line("flor de jamaica", 35, "g", "seca"),
+                    # The flowers are strained out (step 2); only the infusion is drunk.
+                    _line("flor de jamaica", 35, "g", "seca", discarded=True),
                     _line("cardamomo", 5, "vaina", "verde, machacada"),
                     _line("agua", 750, "ml", "mineral"),
                 ),

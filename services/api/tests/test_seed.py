@@ -3,6 +3,7 @@
 from typing import Any
 
 import httpx
+import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,7 +17,7 @@ from app.models import (
     UnitConversion,
     recipe_tags,
 )
-from app.seed import seed
+from app.seed import SeedRefusedError, seed
 from app.seed.data import INGREDIENTS, RECIPES
 
 TABLES: tuple[Any, ...] = (
@@ -48,7 +49,7 @@ async def _snapshot(session: AsyncSession) -> list[tuple[Any, ...]]:
 
 
 async def test_seed_loads_the_six_recipes_published(session: AsyncSession) -> None:
-    result = await seed(session)
+    result = await seed(session, app_env="test")
 
     assert result.recipes_created == 6
     assert result.ingredients_created == len(INGREDIENTS)
@@ -58,11 +59,11 @@ async def test_seed_loads_the_six_recipes_published(session: AsyncSession) -> No
 
 
 async def test_seed_is_idempotent(session: AsyncSession) -> None:
-    await seed(session)
+    await seed(session, app_env="test")
     counts = await _counts(session)
     snapshot = await _snapshot(session)
 
-    result = await seed(session)
+    result = await seed(session, app_env="test")
 
     assert result.recipes_created == 0
     assert result.recipes_updated == 6
@@ -72,7 +73,7 @@ async def test_seed_is_idempotent(session: AsyncSession) -> None:
 
 
 async def test_seed_quantities_are_in_grams(session: AsyncSession) -> None:
-    await seed(session)
+    await seed(session, app_env="test")
 
     async def grams(slug: str, ingredient: str) -> list[float]:
         rows = await session.scalars(
@@ -97,7 +98,7 @@ async def test_seed_quantities_are_in_grams(session: AsyncSession) -> None:
 
 
 async def test_seed_keeps_mock_display_data(session: AsyncSession) -> None:
-    await seed(session)
+    await seed(session, app_env="test")
 
     steps = (
         await session.scalars(
@@ -124,15 +125,43 @@ async def test_seed_keeps_mock_display_data(session: AsyncSession) -> None:
 async def test_seeded_recipe_detail_has_nutrition(
     session: AsyncSession, client: httpx.AsyncClient
 ) -> None:
-    await seed(session)
+    await seed(session, app_env="test")
 
     response = await client.get("/recipes/pasta-cacio-e-pepe-artesanal")
 
     assert response.status_code == 200
     nutrition = response.json()["nutrition"]
-    # pasta 200 g (371 kcal/100 g) + pecorino 120 g (387) + pepper 6 g (251) + water 2000 g (0)
+    # pasta 200 g (371 kcal/100 g) + pecorino 120 g (387) + pepper 6 g (251); the 2000 g of
+    # cooking water are discarded.
     # = 742 + 464.4 + 15.06 = 1221.46 -> 1221; per serving 610.73 -> 611
     assert nutrition["total"]["kcal"] == 1221
     assert nutrition["per_serving"]["kcal"] == 611
-    # sodium: 12 + 1719.6 + 1.2 + 40 (water) = 1772.8 -> 1773
-    assert nutrition["total"]["sodium_mg"] == 1773
+    # sodium: 12 + 1719.6 + 1.2 = 1732.8 -> 1733 (the water's 40 mg no longer count)
+    assert nutrition["total"]["sodium_mg"] == 1733
+
+
+async def test_seed_refuses_to_run_in_production(session: AsyncSession) -> None:
+    for app_env in ("production", " Production "):
+        with pytest.raises(SeedRefusedError, match="APP_ENV"):
+            await seed(session, app_env=app_env)
+
+    # Nothing was written.
+    assert await session.scalar(select(func.count()).select_from(Recipe)) == 0
+
+
+async def test_seed_marks_strained_ingredients_as_discarded(session: AsyncSession) -> None:
+    await seed(session, app_env="test")
+
+    rows = await session.execute(
+        select(Recipe.slug, Ingredient.name)
+        .join(RecipeIngredient, RecipeIngredient.recipe_id == Recipe.id)
+        .join(Ingredient, RecipeIngredient.ingredient_id == Ingredient.id)
+        .where(RecipeIngredient.discarded.is_(True))
+        .order_by(Recipe.slug)
+    )
+
+    assert [tuple(row) for row in rows] == [
+        ("caldo-claro-shiitake-cebollin", "alga kombu"),
+        ("pasta-cacio-e-pepe-artesanal", "agua"),
+        ("te-frio-hibisco-cardamomo", "flor de jamaica"),
+    ]
