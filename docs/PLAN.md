@@ -18,21 +18,24 @@ Ecosistema (cada pieza en su propio repo):
 
 ## Decisiones
 
-| #   | Decisión                                                                                                                                   | Motivo                                                                |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
-| D1  | Recetario y uBite son repos separados                                                                                                      | Cada app tiene su dominio y su ciclo de vida                          |
-| D2  | Este repo es un monorepo: `apps/web` (Astro) + `services/api` (FastAPI)                                                                    | El frontend y el API se despliegan por separado                       |
-| D3  | Postgres es la fuente de verdad de las recetas. uBite **no** lee esta base de datos directo; usa el API                                    | Contrato estable; cada servicio es dueño de sus datos                 |
-| D4  | Ingredientes como entidades: `Ingredient` (nutrientes por 100 g) + `RecipeIngredient` (`quantity_g` canónico + unidad de despliegue)       | Permite calcular macros por porción, escalar y armar listas de compra |
-| D5  | Tabla de conversión: peso por unidad (ej. diente de ajo) y densidad (ml → g)                                                               | Muchas recetas usan unidades no métricas                              |
-| D6  | Nutrientes: USDA FoodData Central (ingredientes sueltos) + Open Food Facts (productos empaquetados)                                        | Cubren distintos tipos de alimento                                    |
-| D7  | Nutrición de la receta se **calcula** a partir de ingredientes, no se captura a mano                                                       | Una sola fuente de verdad                                             |
-| D8  | Código, API y docs en inglés; UI en español                                                                                                | Portafolio público                                                    |
-| D9  | Nube: AWS, todo con Terraform; CI/CD con GitHub Actions (OIDC, sin llaves guardadas)                                                       | Alineado con lo que estoy aprendiendo                                 |
-| D10 | La ingesta con IA **nunca guarda sola**: genera un borrador, yo lo reviso y guardo                                                         | Control de calidad de los datos                                       |
-| D11 | Las 6 recetas del mock se quedan como datos semilla / de prueba                                                                            | Son reales (quizá salvo la de salmón)                                 |
-| D12 | API en Lambda (FastAPI + Mangum), no una instancia siempre encendida                                                                       | Uso personal y esporádico: casi sin costo                             |
-| D13 | Base de datos serverless, por decidir entre **Aurora Serverless v2** (escala a cero) y **Neon** (capa gratuita). RDS fijo queda descartado | RDS fijo es un costo mensual constante; ver sección "Base de datos"   |
+| #   | Decisión                                                                                                                                   | Motivo                                                                                            |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------- |
+| D1  | Recetario y uBite son repos separados                                                                                                      | Cada app tiene su dominio y su ciclo de vida                                                      |
+| D2  | Este repo es un monorepo: `apps/web` (Astro) + `services/api` (FastAPI)                                                                    | El frontend y el API se despliegan por separado                                                   |
+| D3  | Postgres es la fuente de verdad de las recetas. uBite **no** lee esta base de datos directo; usa el API                                    | Contrato estable; cada servicio es dueño de sus datos                                             |
+| D4  | Ingredientes como entidades: `Ingredient` (nutrientes por 100 g) + `RecipeIngredient` (`quantity_g` canónico + unidad de despliegue)       | Permite calcular macros por porción, escalar y armar listas de compra                             |
+| D5  | Tabla de conversión: peso por unidad (ej. diente de ajo) y densidad (ml → g)                                                               | Muchas recetas usan unidades no métricas                                                          |
+| D6  | Nutrientes: USDA FoodData Central (ingredientes sueltos) + Open Food Facts (productos empaquetados)                                        | Cubren distintos tipos de alimento                                                                |
+| D7  | Nutrición de la receta se **calcula** a partir de ingredientes, no se captura a mano                                                       | Una sola fuente de verdad                                                                         |
+| D8  | Código, API y docs en inglés; UI en español                                                                                                | Portafolio público                                                                                |
+| D9  | Nube: AWS, todo con Terraform; CI/CD con GitHub Actions (OIDC, sin llaves guardadas)                                                       | Alineado con lo que estoy aprendiendo                                                             |
+| D10 | La ingesta con IA **nunca guarda sola**: genera un borrador, yo lo reviso y guardo                                                         | Control de calidad de los datos                                                                   |
+| D11 | Las 6 recetas del mock se quedan como datos semilla / de prueba                                                                            | Son reales (quizá salvo la de salmón)                                                             |
+| D12 | API en Lambda (FastAPI + Mangum), no una instancia siempre encendida                                                                       | Uso personal y esporádico: casi sin costo                                                         |
+| D13 | Base de datos serverless, por decidir entre **Aurora Serverless v2** (escala a cero) y **Neon** (capa gratuita). RDS fijo queda descartado | RDS fijo es un costo mensual constante; ver sección "Base de datos"                               |
+| D14 | Tailwind v4 sigue cargando `tailwind.config.mjs` (sintaxis v3) vía `@config` en `global.css`; no se migra a `@theme` por ahora             | Verificado: los tokens del tema se generan en el CSS del build. Migrar no aporta nada visible hoy |
+| D15 | ESLint, Prettier y lefthook viven en la raíz del monorepo; `services/api` (Python) no entra al workspace de pnpm                           | Un solo config para todo el código JS; Python tendrá sus propias herramientas (`uv`, ruff)        |
+| D16 | El `postinstall` de lefthook está bloqueado en `allowBuilds`; los hooks se instalan con el script `prepare` de la raíz                     | pnpm 12 falla si hay build scripts sin aprobar; así no se ejecuta código de terceros al instalar  |
 
 ## Arquitectura objetivo (AWS)
 
@@ -76,16 +79,17 @@ Consideraciones para ambos:
 
 ## Fases
 
-### Fase 0 — Limpieza y base ⬜
+### Fase 0 — Limpieza y base ✅
 
-- [ ] Reestructurar a monorepo (`apps/web`, pnpm workspaces)
-- [ ] Borrar restos del starter (`Welcome.astro`, `Layout.astro`, assets sin uso)
-- [ ] Arreglar errores de `astro check` (`@types/node`) y `package.json` sin nombre
-- [ ] ESLint + Prettier, script `test`/`lint`/`check`
-- [ ] Verificar que Tailwind v4 carga los tokens del tema
-- [ ] README real en inglés (qué es, arquitectura, cómo correrlo)
-- [ ] GitHub Actions: CI con install, lint, check y build
-- [ ] AGENTS.md apunta a este PLAN y define convenciones (Conventional Commits, ramas)
+- [x] Reestructurar a monorepo (`apps/web`, pnpm workspaces)
+- [x] Borrar restos del starter (`Welcome.astro`, `Layout.astro`, assets sin uso)
+- [x] Arreglar errores de `astro check` (`@types/node`) y `package.json` sin nombre
+- [x] ESLint + Prettier, script `test`/`lint`/`check` (`lint`, `check` y `build` listos; `test` queda para la Fase 1, cuando haya tests)
+- [x] Verificar que Tailwind v4 carga los tokens del tema
+- [x] README real en inglés (qué es, arquitectura, cómo correrlo)
+- [x] GitHub Actions: CI con install, lint, check y build
+- [x] AGENTS.md apunta a este PLAN y define convenciones (Conventional Commits, ramas)
+- [x] Hook de pre-commit con lefthook (Prettier + ESLint sobre archivos en staging)
 
 ### Fase 1 — Backend y modelo de datos ⬜
 
