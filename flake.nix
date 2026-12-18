@@ -24,6 +24,9 @@
             pnpm
             python313
             uv
+            # Docker CLI with the compose and buildx plugins. The daemon is not included: it
+            # runs as a system service (on NixOS, virtualisation.docker.enable = true).
+            docker-client
           ];
 
           # Python comes from Nix (pinned in flake.lock); uv only manages packages.
@@ -34,7 +37,7 @@
           LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [ pkgs.stdenv.cc.cc.lib ];
 
           shellHook = ''
-            echo "🚀 Smol Ivan Recipes dev environment loaded (Node.js $(node --version), pnpm $(pnpm --version), $(python3 --version), $(uv --version))"
+            echo "🚀 Smol Ivan Recipes dev environment loaded (Node.js $(node --version), pnpm $(pnpm --version), $(python3 --version), $(uv --version), Docker $(docker version --format '{{.Client.Version}}'))"
           '';
         };
       }
