@@ -8,6 +8,8 @@
   "scripts": {
     "dev": "pnpm --filter ./apps/web dev",
     "build": "pnpm --filter ./apps/web build",
-    "preview": "pnpm --filter ./apps/web preview"
-  }
+    "preview": "pnpm --filter ./apps/web preview",
+    "check": "pnpm --filter ./apps/web check"
+  },
+  "name": "smol-ivan-recipes"
 }

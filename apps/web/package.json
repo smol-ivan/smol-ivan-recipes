@@ -11,7 +11,8 @@
     "preview": "astro preview",
     "astro": "astro",
     "screenshots": "playwright test",
-    "screenshots:open": "playwright test --ui"
+    "screenshots:open": "playwright test --ui",
+    "check": "astro check"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",
@@ -24,6 +25,7 @@
   "devDependencies": {
     "@astrojs/check": "^0.9.10",
     "@playwright/test": "^1.64.0",
+    "@types/node": "^24.19.5",
     "typescript": "^5.9.3"
   }
 }
