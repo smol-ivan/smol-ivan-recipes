@@ -22,10 +22,16 @@
           buildInputs = with pkgs; [
             nodejs_24
             pnpm
+            python313
+            uv
           ];
 
+          # Python comes from Nix (pinned in flake.lock); uv only manages packages.
+          # Fail loudly instead of letting uv download an unpinned interpreter.
+          UV_PYTHON_DOWNLOADS = "never";
+
           shellHook = ''
-            echo "🚀 Smol Ivan Recipes dev environment loaded (Node.js $(node --version), pnpm $(pnpm --version))"
+            echo "🚀 Smol Ivan Recipes dev environment loaded (Node.js $(node --version), pnpm $(pnpm --version), $(python3 --version), $(uv --version))"
           '';
         };
       }
