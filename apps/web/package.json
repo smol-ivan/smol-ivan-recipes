@@ -12,7 +12,8 @@
     "astro": "astro",
     "screenshots": "playwright test",
     "screenshots:open": "playwright test --ui",
-    "check": "astro check"
+    "check": "astro check",
+    "gen:api-types": "openapi-typescript \"${API_URL:-http://localhost:8000}/openapi.json\" --output src/types/api.gen.ts"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",
@@ -26,6 +27,7 @@
     "@astrojs/check": "^0.9.10",
     "@playwright/test": "^1.64.0",
     "@types/node": "^24.19.5",
+    "openapi-typescript": "^7.13.0",
     "typescript": "^5.9.3"
   }
 }
