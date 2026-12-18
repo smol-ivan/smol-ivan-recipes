@@ -6,8 +6,9 @@ social media or screenshots) and meal-prep support.
 It is also a portfolio project: the focus is on architecture, AWS infrastructure and engineering
 practices.
 
-> **Status:** early stage. The frontend is a static Astro prototype backed by mock data. The API,
-> database and cloud infrastructure come in later phases (see [Roadmap](#roadmap)).
+> **Status:** early stage. The frontend is a static Astro prototype backed by mock data. The API
+> skeleton (FastAPI + Postgres) is in place, without a data model yet. Cloud infrastructure comes
+> later (see [Roadmap](#roadmap)).
 
 ## Ecosystem
 
@@ -49,7 +50,7 @@ Key decisions:
   so no long-lived keys are stored.
 - **Language:** code, API and docs are in English; the UI is in Spanish.
 
-Locally, everything will run with Docker Compose (Postgres + API) next to the Astro dev server.
+Locally, everything runs with Docker Compose (Postgres + API) next to the Astro dev server.
 
 The full plan, with every decision and its rationale, is in [`docs/PLAN.md`](docs/PLAN.md) (in
 Spanish).
@@ -60,14 +61,34 @@ Spanish).
 apps/
   web/          Astro frontend (Tailwind CSS v4, TypeScript)
 services/
-  api/          FastAPI service (planned, Phase 1)
+  api/          FastAPI service (Python, managed with uv)
 docs/           Project plan and status reports
 ```
 
 ## Running locally
 
-Requirements: Node.js ≥ 22.12 and pnpm (the version is pinned in `package.json`). If you use Nix,
-`direnv allow` (or `nix develop`) gives you a shell with both.
+Requirements: Docker with Compose, Node.js ≥ 22.12 and pnpm (the version is pinned in
+`package.json`), plus Python 3.13 and [uv](https://docs.astral.sh/uv/) to work on the API outside
+Docker. If you use Nix, `direnv allow` (or `nix develop`) gives you a shell with all of them.
+
+### Everything with Docker Compose
+
+```sh
+docker compose up --build
+```
+
+This starts:
+
+| Service   | What it does                                                      |
+| --------- | ----------------------------------------------------------------- |
+| `db`      | Postgres 17 on `localhost:5432`, data kept in the `pgdata` volume |
+| `migrate` | Runs `alembic upgrade head` once, then exits                      |
+| `api`     | The API on http://localhost:8000, started after migrations pass   |
+
+Check it with `curl localhost:8000/health`. `docker compose down` stops the stack;
+`docker compose down -v` also deletes the database volume.
+
+### Frontend
 
 ```sh
 pnpm install
@@ -85,7 +106,62 @@ Other commands, all run from the repository root:
 | `pnpm preview` | Serve the production build                  |
 
 A Git pre-commit hook ([lefthook](https://github.com/evilmartians/lefthook)) runs Prettier and
-ESLint on staged files. `pnpm install` installs it.
+ESLint on staged files, and Ruff on staged Python files. `pnpm install` installs it.
+
+## API
+
+`services/api` is a FastAPI service with async SQLAlchemy 2 (asyncpg), Alembic migrations and
+settings from environment variables (pydantic-settings). It is designed to run on AWS Lambda
+(through Mangum) later: the database engine is created in the app lifespan, not at import time,
+and the connection pool is small with a configurable connect timeout, so a serverless database
+has time to wake up.
+
+| Endpoint      | Description                                           |
+| ------------- | ----------------------------------------------------- |
+| `GET /health` | `200` if the API can reach the database, `503` if not |
+| `GET /docs`   | Interactive OpenAPI docs (Swagger UI)                 |
+
+### Running the API outside Docker
+
+From `services/api`, with Postgres running (`docker compose up -d db`):
+
+```sh
+cp .env.example .env               # local settings; never commit .env
+uv sync                            # create .venv with all dependencies
+uv run alembic upgrade head        # apply migrations
+uv run uvicorn app.main:app --reload
+```
+
+### Configuration
+
+All settings come from environment variables (a local `.env` file is also read). See
+[`services/api/.env.example`](services/api/.env.example) for the full list.
+
+| Variable             | Default  | Description                                                  |
+| -------------------- | -------- | ------------------------------------------------------------ |
+| `DATABASE_URL`       | required | Postgres URL; `postgresql://` is converted to `+asyncpg`     |
+| `DB_POOL_SIZE`       | `2`      | Connections kept in the pool                                 |
+| `DB_MAX_OVERFLOW`    | `3`      | Extra connections allowed above the pool size                |
+| `DB_POOL_TIMEOUT`    | `30`     | Seconds to wait for a free pooled connection                 |
+| `DB_CONNECT_TIMEOUT` | `15`     | Seconds to wait for a new connection (serverless cold start) |
+| `DB_POOL_RECYCLE`    | `300`    | Seconds before a pooled connection is replaced               |
+| `DB_USE_NULL_POOL`   | `false`  | Open one connection per request instead of pooling           |
+| `LOG_LEVEL`          | `INFO`   | Python log level                                             |
+
+### Checks and tests
+
+Tests run against a real Postgres (the Compose `db` service locally, a service container in CI):
+
+```sh
+uv run ruff check . && uv run ruff format --check .
+uv run mypy
+uv run pytest
+```
+
+New migrations: `uv run alembic revision --autogenerate -m "describe the change"`.
+
+CI runs the web job only when the frontend or root tooling changes, and the API job only when
+`services/api` changes.
 
 ## Roadmap
 
