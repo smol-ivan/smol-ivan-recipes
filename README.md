@@ -93,6 +93,11 @@ Check it with `curl localhost:8000/health` (Compose also reports the `api` conta
 docker compose run --rm api python -m app.seed
 ```
 
+> [!WARNING]
+> The seed is for local development and tests only. It overwrites the sample recipes and
+> ingredients (including edits made through the API), so it must never run against production.
+> It refuses to run, and exits with code 1, when `APP_ENV` is `production`.
+
 `docker compose down` stops the stack; `docker compose down -v` also deletes the database volume.
 
 ### Frontend
@@ -141,7 +146,8 @@ only locally until then.
 
 Nutrition is never stored: it is computed on each request from the ingredients' nutrients per
 100 g and each line's quantity in grams (`app/nutrition.py`, a pure module). Optional ingredients
-do not count. Sample nutrient values come from USDA FoodData Central (SR Legacy) or are marked as
+and discarded ones (strained or thrown away, such as the kombu of a broth or the pasta cooking
+water) do not count; both still appear in the recipe. Sample nutrient values come from USDA FoodData Central (SR Legacy) or are marked as
 manual estimates; see `app/seed/data.py`.
 
 ### Running the API outside Docker
@@ -161,16 +167,17 @@ uv run uvicorn app.main:app --reload
 All settings come from environment variables (a local `.env` file is also read). See
 [`services/api/.env.example`](services/api/.env.example) for the full list.
 
-| Variable             | Default  | Description                                                  |
-| -------------------- | -------- | ------------------------------------------------------------ |
-| `DATABASE_URL`       | required | Postgres URL; `postgresql://` is converted to `+asyncpg`     |
-| `DB_POOL_SIZE`       | `2`      | Connections kept in the pool                                 |
-| `DB_MAX_OVERFLOW`    | `3`      | Extra connections allowed above the pool size                |
-| `DB_POOL_TIMEOUT`    | `30`     | Seconds to wait for a free pooled connection                 |
-| `DB_CONNECT_TIMEOUT` | `15`     | Seconds to wait for a new connection (serverless cold start) |
-| `DB_POOL_RECYCLE`    | `300`    | Seconds before a pooled connection is replaced               |
-| `DB_USE_NULL_POOL`   | `false`  | Open one connection per request instead of pooling           |
-| `LOG_LEVEL`          | `INFO`   | Python log level                                             |
+| Variable             | Default       | Description                                                       |
+| -------------------- | ------------- | ----------------------------------------------------------------- |
+| `DATABASE_URL`       | required      | Postgres URL; `postgresql://` is converted to `+asyncpg`          |
+| `DB_POOL_SIZE`       | `2`           | Connections kept in the pool                                      |
+| `DB_MAX_OVERFLOW`    | `3`           | Extra connections allowed above the pool size                     |
+| `DB_POOL_TIMEOUT`    | `30`          | Seconds to wait for a free pooled connection                      |
+| `DB_CONNECT_TIMEOUT` | `15`          | Seconds to wait for a new connection (serverless cold start)      |
+| `DB_POOL_RECYCLE`    | `300`         | Seconds before a pooled connection is replaced                    |
+| `DB_USE_NULL_POOL`   | `false`       | Open one connection per request instead of pooling                |
+| `LOG_LEVEL`          | `INFO`        | Python log level                                                  |
+| `APP_ENV`            | `development` | Deployment environment; `production` makes the seed refuse to run |
 
 ### Checks and tests
 

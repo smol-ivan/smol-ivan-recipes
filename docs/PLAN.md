@@ -51,12 +51,15 @@ Ecosistema (cada pieza en su propio repo):
 | D29 | Búsqueda de ingredientes con `unaccent` + `ILIKE` sobre nombre y alias, sin índice                                                                                                                                                                          | El catálogo es pequeño; `pg_trgm` si algún día hace falta                                                  |
 | D30 | Los tests de integración usan `<base>_test`, que se borra, se recrea y se migra con Alembic en cada corrida; cada test corre en una transacción que se revierte                                                                                             | Nunca tocan los datos locales y prueban la migración                                                       |
 | D31 | Seed: valores de USDA SR Legacy (2018-04) con su `fdcId`; los estimados van con `source=manual` y el origen documentado. Si USDA no publica un nutriente (azúcares en 3 casos) se guarda 0. Unidades de despliegue en singular (`diente`, `tallo`, `pieza`) | Fuente trazable sin integrar aún la API de USDA                                                            |
+| D32 | `recipe_ingredients.discarded`: ingredientes que se cuelan o se desechan (kombu del caldo, flores de jamaica, agua de cocción). Aparecen en la receta y en la futura lista de compras, pero no cuentan en la nutrición, igual que los opcionales            | La nutrición refleja lo que se come, no lo que se compra                                                   |
+| D33 | El seed es solo para desarrollo local y tests: sobrescribe datos. Se niega a correr (código de salida 1) si `APP_ENV=production`                                                                                                                            | Nunca debe correr contra producción                                                                        |
 
 ## Riesgos
 
-| Riesgo                                                                                        | Mitigación                                                             |
-| --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| El API no tiene autenticación: cualquiera que lo alcance puede crear, editar y borrar recetas | Solo corre en local hasta la Fase 2 (auth real); no se despliega antes |
+| Riesgo                                                                                           | Mitigación                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| El API no tiene autenticación: cualquiera que lo alcance puede crear, editar y borrar recetas    | Solo corre en local hasta la Fase 2 (auth real); no se despliega antes                                                                                         |
+| El seed sobrescribe recetas e ingredientes; correrlo contra producción borraría ediciones reales | Solo para desarrollo local y tests; se niega a correr con `APP_ENV=production` (D33). En la Fase 4, el entorno de producción debe definir `APP_ENV=production` |
 
 ## Arquitectura objetivo (AWS)
 
@@ -163,3 +166,4 @@ Consideraciones para ambos:
 - **`cooked_weight_g`** (peso de la olla al terminar) para porciones por peso: descartado por ahora; la nutrición se calcula por porciones.
 - **Integración con las API de USDA y Open Food Facts**; hoy los valores se cargan a mano en el seed.
 - **Recetas como ingrediente de otras recetas** (por ejemplo, un caldo de la categoría `basicos` dentro de una crema), con la nutrición calculada en cascada.
+- **Factor de consumo** (0 a 1) por ingrediente, para lo que se absorbe a medias, como la sal del agua de la pasta; hoy `discarded` es todo o nada.
