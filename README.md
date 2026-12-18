@@ -69,7 +69,8 @@ docs/           Project plan and status reports
 
 Requirements: Docker with Compose, Node.js ≥ 22.12 and pnpm (the version is pinned in
 `package.json`), plus Python 3.13 and [uv](https://docs.astral.sh/uv/) to work on the API outside
-Docker. If you use Nix, `direnv allow` (or `nix develop`) gives you a shell with all of them.
+Docker. If you use Nix, `direnv allow` (or `nix develop`) gives you a shell with all of them
+(the Docker CLI only: the Docker daemon must run on the host).
 
 ### Everything with Docker Compose
 
