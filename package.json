@@ -12,13 +12,15 @@
     "preview": "pnpm --filter ./apps/web preview",
     "check": "pnpm --filter ./apps/web check",
     "lint": "eslint . && prettier --check .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "prepare": "lefthook install"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "eslint": "^10.17.0",
     "eslint-plugin-astro": "^3.2.3",
     "globals": "^17.15.0",
+    "lefthook": "^2.3.3",
     "prettier": "^3.10.3",
     "prettier-plugin-astro": "^1.1.2",
     "typescript-eslint": "^8.76.0"

@@ -1,0 +1,12 @@
+# Git hooks. Installed by `pnpm install` (root "prepare" script).
+pre-commit:
+  parallel: false
+  commands:
+    prettier:
+      glob: '*.{js,mjs,cjs,ts,astro,json,css,md,yml,yaml}'
+      run: pnpm exec prettier --write --ignore-unknown {staged_files}
+      stage_fixed: true
+    eslint:
+      glob: '*.{js,mjs,cjs,ts,astro}'
+      run: pnpm exec eslint --fix {staged_files}
+      stage_fixed: true

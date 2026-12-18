@@ -4,3 +4,5 @@ packages:
 allowBuilds:
   esbuild: true
   sharp: true
+  # Hooks are installed by the root "prepare" script instead.
+  lefthook: false
