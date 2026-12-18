@@ -132,6 +132,28 @@ Other commands, all run from the repository root:
 | `pnpm build`   | Build the static site into `apps/web/dist/` |
 | `pnpm preview` | Serve the production build                  |
 
+### Screenshots (Playwright in Docker)
+
+`apps/web/e2e/screenshots.spec.ts` captures every page, and every recipe linked from the home
+page, on desktop and mobile. Playwright runs inside the official Docker image, tagged with the
+installed `@playwright/test` version, so no browsers are needed on the host (the downloaded ones
+do not run on NixOS). It needs Docker on Linux, because the container uses the host network to
+reach the site and the API on `localhost`.
+
+```sh
+cd apps/web
+pnpm screenshots:docker                          # screenshots/latest/{desktop,mobile}/*.png
+SCREENSHOTS_LABEL=before pnpm screenshots:docker # screenshots/before/... to compare runs
+pnpm screenshots:docker --project desktop        # any other Playwright arguments
+pnpm screenshots:docker:ui                       # UI mode on http://127.0.0.1:8080
+```
+
+If a server already answers on http://localhost:4321 it is reused: run `pnpm preview` after
+`pnpm build` to capture the static build. Otherwise Playwright starts `astro dev` inside the
+container. Either way the API must be running. `PLAYWRIGHT_BASE_URL` points it at another URL.
+`screenshots/` is not committed. Without Docker, `pnpm screenshots` uses locally installed
+browsers.
+
 A Git pre-commit hook ([lefthook](https://github.com/evilmartians/lefthook)) runs Prettier and
 ESLint on staged files, and Ruff on staged Python files. `pnpm install` installs it.
 
