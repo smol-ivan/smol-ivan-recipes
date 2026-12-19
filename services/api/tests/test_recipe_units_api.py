@@ -146,7 +146,9 @@ async def test_patch_with_unknown_unit_changes_nothing(
         "/recipes/salmon-con-soya",
         json={
             "title": "Otro título",
-            "ingredients": [_line(ingredient_ids["ajo"], display_quantity=1, display_unit="pizca")],
+            "ingredients": [
+                _line(ingredient_ids["ajo"], display_quantity=1, display_unit="puñado")
+            ],
         },
     )
 
