@@ -1,0 +1,27 @@
+---
+import AdminLayout from '../../../../layouts/AdminLayout.astro';
+import AttemptDetail from '../../../../components/admin/AttemptDetail';
+---
+
+<AdminLayout title="Detalle del intento">
+  <div class="w-full max-w-5xl mx-auto flex flex-col gap-8">
+    <nav
+      aria-label="Ruta de navegación"
+      class="flex items-center gap-2 font-mono text-label-sm uppercase tracking-wider text-secondary"
+    >
+      <a class="hover:text-primary transition-colors" href="/admin/ingesta">
+        INGESTA
+      </a>
+      <span class="text-outline-variant">/</span>
+      <a class="hover:text-primary transition-colors" href="/admin/ingesta/intentos">
+        INTENTOS
+      </a>
+      <span class="text-outline-variant">/</span>
+      <span class="font-bold text-on-surface">DETALLE</span>
+    </nav>
+
+    <!-- A fixed page (the site is static, so a new attempt has no page of its own): it reads ?id=
+         in the browser, like /admin/editar reads ?slug=. -->
+    <AttemptDetail client:only="preact" />
+  </div>
+</AdminLayout>
