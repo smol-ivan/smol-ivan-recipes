@@ -44,6 +44,13 @@ async def get_ingredient(session: AsyncSession, ingredient_id: int) -> Ingredien
     return (await session.scalars(statement)).one_or_none()
 
 
+async def get_ingredient_by_name(session: AsyncSession, name: str) -> Ingredient | None:
+    statement = (
+        select(Ingredient).where(Ingredient.name == name).execution_options(populate_existing=True)
+    )
+    return (await session.scalars(statement)).one_or_none()
+
+
 async def create_ingredient(session: AsyncSession, data: IngredientCreate) -> Ingredient:
     await _ensure_name_is_free(session, data.name)
     ingredient = Ingredient(
