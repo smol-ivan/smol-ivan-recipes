@@ -34,9 +34,13 @@
           # Python comes from Nix (pinned in flake.lock); uv only manages packages.
           # Fail loudly instead of letting uv download an unpinned interpreter.
           UV_PYTHON_DOWNLOADS = "never";
-          # Prebuilt (manylinux) wheels such as greenlet link against libstdc++, which the
-          # Nix Python cannot find on its own.
-          LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [ pkgs.stdenv.cc.cc.lib ];
+          # Prebuilt (manylinux) wheels such as greenlet link against libstdc++, and Pillow
+          # against zlib, which the Nix Python cannot find on its own.
+          LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [
+            pkgs.stdenv.cc.cc.lib
+            # Pillow's wheel needs libz.so.1 to import.
+            pkgs.zlib
+          ];
 
           shellHook = ''
             echo "🚀 Smol Ivan Recipes dev environment loaded (Node.js $(node --version), pnpm $(pnpm --version), $(python3 --version), $(uv --version), Docker $(docker version --format '{{.Client.Version}}'))"
