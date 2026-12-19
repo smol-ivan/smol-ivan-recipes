@@ -32,3 +32,10 @@ export type IngredientCreate = Schemas['IngredientCreate'];
 export type IngredientUpdate = Schemas['IngredientUpdate'];
 export type UnitConversionIn = Schemas['UnitConversionIn'];
 export type ValidationError = Schemas['ValidationError'];
+
+// AI ingestion and ingredient deletion.
+export type IngestProposal = Schemas['IngestProposal'];
+export type ProposedIngredient = Schemas['ProposedIngredient'];
+export type LineStatus = Schemas['LineStatus'];
+export type EstimatedNutrition = Schemas['EstimatedNutrition'];
+export type IngredientInUse = Schemas['IngredientInUse'];
