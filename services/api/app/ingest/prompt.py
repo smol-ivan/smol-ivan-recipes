@@ -2,6 +2,11 @@
 
 TOOL_NAME = "submit_recipe"
 
+# Bump it every time the system prompt, the user prompt or the tool schema (``RecipeDraft``)
+# changes: every ingest attempt records it, so a bad answer can be tied to the prompt that
+# produced it. ``tests/test_prompt_version.py`` fails until the version is bumped.
+PROMPT_VERSION = 1
+
 SYSTEM_PROMPT = """\
 You extract one cooking recipe from content a user pasted or captured: text copied from a \
 social media description or comment, and/or screenshots of it.
