@@ -196,6 +196,7 @@ Todo corre en local contra Bedrock real (`AWS_PROFILE`); el despliegue es la Fas
 - [x] `DELETE /ingredients/{id}` (409 con las recetas que lo usan) y botón en la UI
 - [x] Respaldo: export e import JSON idempotentes (README y tests)
 - [x] Prueba de punta a punta contra Bedrock real (Haiku 4.5), antes de D55–D57: texto 3 117 tokens de entrada y 1 597 de salida ≈ US$0.011; captura 3 512 y 1 104 ≈ US$0.009. Con D55–D57: texto 9 de 10 líneas `matched` (antes 4), captura 2 de 6 (antes 1) (US$1 / US$5 por millón de tokens, precio de la documentación de Anthropic; Bedrock puede variar)
+- [x] Observabilidad de la ingesta (D58–D64): tabla `ingest_attempts` con `attempt_id`, `PROMPT_VERSION`, log JSON por stdout, errores con `attempt_id` y motivo en español, `/admin/ingesta/intentos` (lista y detalle), `GET /ingest/attempts[/{id}]` y `python -m app.ingest prune`. Probado contra Bedrock real (Haiku 4.5): éxito `ing_pdfrwc` (3 179 tokens de entrada, 692 de salida ≈ US$0.007) y corte con `INGEST_MAX_TOKENS=256` (`ing_fzzbk8`, `max_tokens`, ≈ US$0.004). Falta mirar las páginas en un navegador: en esa máquina no había ninguno
 
 ### Fase 4 — Meal prep ⬜
 
