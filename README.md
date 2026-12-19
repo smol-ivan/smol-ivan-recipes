@@ -271,6 +271,14 @@ aws sso login --profile my-profile   # or `aws login`, depending on how the prof
 cd services/api && uv run uvicorn app.main:app --reload
 ```
 
+To try it by hand, `scripts/dev.sh` does all of this for you (Postgres and migrations in Docker,
+the API outside Docker with your profile, and the Astro dev server) and stops what it started on
+Ctrl+C. Add `--seed` to load the sample recipes first:
+
+```sh
+AWS_PROFILE=my-profile sh scripts/dev.sh   # then open http://localhost:4321/admin/ingesta
+```
+
 A profile created with `aws login` needs `botocore[crt]`, which is in the dev dependencies
 (`uv sync` installs it).
 
