@@ -118,10 +118,8 @@ def client_for() -> ClientFactory:
 
 
 @pytest.fixture
-async def client(
-    settings: Settings, connection: AsyncConnection
-) -> AsyncIterator[httpx.AsyncClient]:
-    """An API client whose requests each get a session on the test's rolled-back connection."""
+def app(settings: Settings, connection: AsyncConnection) -> FastAPI:
+    """The app, whose requests each get a session on the test's rolled-back connection."""
     app = create_app(settings)
 
     async def session_on_test_connection() -> AsyncIterator[AsyncSession]:
@@ -129,6 +127,12 @@ async def client(
             yield session
 
     app.dependency_overrides[get_session] = session_on_test_connection
+    return app
+
+
+@pytest.fixture
+async def client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
+    """An API client on ``app``."""
     async with _client_for(app) as client:
         yield client
 
