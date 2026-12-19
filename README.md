@@ -116,8 +116,8 @@ pnpm dev                                 # Astro dev server on http://localhost:
 required; a missing or malformed value stops the build with a clear error.
 
 The private tools live under `/admin`, and no public page links to them: the recipe list with
-drafts, the editor (`/admin/editar`, or `/admin/editar?slug=...` to edit) and the mock of the AI
-ingestion. They are Preact islands that call the API from the browser, so the API must allow the
+drafts, the editor (`/admin/editar`, or `/admin/editar?slug=...` to edit) and the AI ingestion
+(`/admin/ingesta`). They are Preact islands that call the API from the browser, so the API must allow the
 dev server's origin in `CORS_ORIGINS` (Docker Compose does). Saved changes reach the public pages
 on the next build.
 
@@ -184,6 +184,8 @@ has time to wake up.
 | `GET /ingredients?q=`             | Search ingredients by name or alias, ignoring case and accents |
 | `POST /ingredients`               | Create an ingredient with nutrients per 100 g                  |
 | `PATCH /ingredients/{id}`         | Update an ingredient                                           |
+| `DELETE /ingredients/{id}`        | Delete an ingredient no recipe uses (`409` lists the recipes)  |
+| `POST /ingest`                    | Read a recipe from text or screenshots with AI; saves nothing  |
 | `GET /docs`                       | Interactive OpenAPI docs (Swagger UI)                          |
 
 `status` may be repeated to list several at once (`?status=draft&status=published`); without
@@ -192,7 +194,7 @@ it, only published recipes are listed. An ingredient line sends `quantity_g`, or
 conversions or density; a unit it cannot convert gets a `422` that names the ingredient and the
 unit.
 
-There is no authentication yet (Phase 4): every endpoint, writes included, is open. Run the API
+There is no authentication yet (Phase 5): every endpoint, writes included, is open. Run the API
 only locally until then.
 
 Nutrition is never stored: it is computed on each request from the ingredients' nutrients per
@@ -230,6 +232,85 @@ All settings come from environment variables (a local `.env` file is also read).
 | `LOG_LEVEL`          | `INFO`        | Python log level                                                  |
 | `APP_ENV`            | `development` | Deployment environment; `production` makes the seed refuse to run |
 | `CORS_ORIGINS`       | empty         | Browser origins allowed to call the API, comma separated          |
+| `BEDROCK_REGION`     | `us-west-2`   | AWS region of Amazon Bedrock (Oregon)                             |
+| `BEDROCK_MODEL_ID`   | see below     | Inference profile id of the Claude model used for ingestion       |
+| `INGEST_MAX_TOKENS`  | `4096`        | Cap on the model's output tokens per call                         |
+| `INGEST_TIMEOUT_S`   | `60`          | Seconds to wait for the model                                     |
+
+`INGEST_MAX_TEXT_CHARS`, `INGEST_MAX_IMAGES`, `INGEST_MAX_IMAGE_BYTES` and `INGEST_IMAGE_MAX_SIDE`
+(in `.env.example`) limit what `POST /ingest` accepts.
+
+### AI ingestion
+
+`POST /ingest` (multipart: `text`, `source_url` and up to 5 `images`, at least text or one image)
+asks Claude on Amazon Bedrock, through the Converse API, to read a recipe. The model is forced to
+call one tool whose input schema is generated from a Pydantic model (`RecipeDraft`), so it can only
+answer with a recipe in that shape. The pasted text and the screenshots are treated as untrusted:
+the system prompt tells the model to only extract the recipe and to ignore any instruction inside
+the content.
+
+The response is a **proposal and nothing is saved**: title, description, category, role, servings,
+times, ingredients, steps, notes and tags, plus a free `slug` (`salmon-glaseado`, then
+`salmon-glaseado-2`...). Each ingredient is matched with the catalog by name or alias, ignoring
+case and accents, and converted to grams with the ingredient's conversions. Its `status` is
+`matched`, `unmatched` (not in the catalog) or `unit_missing` (no conversion to grams); there are
+also general `warnings`. For unmatched ingredients the model may suggest nutrients per 100 g; they
+come marked `estimated_by_ai` and an ingredient is never created from them without review. Images
+are validated (JPEG, PNG or WebP), shrunk on the server and discarded: they are not stored (S3
+comes with the deployment phase). Each call logs its input and output tokens, and `max_tokens`
+and a timeout bound its cost.
+
+There are no AWS keys in the repository or in `.env`. boto3 finds credentials through the standard
+AWS chain, so choose a profile in your shell. The Docker image has no AWS credentials, so for
+ingestion run the API outside Docker:
+
+```sh
+export AWS_PROFILE=my-profile
+aws sso login --profile my-profile   # or `aws login`, depending on how the profile was made
+cd services/api && uv run uvicorn app.main:app --reload
+```
+
+A profile created with `aws login` needs `botocore[crt]`, which is in the dev dependencies
+(`uv sync` installs it).
+
+**Model id and inference profiles.** In `us-west-2`, Claude Haiku cannot be invoked with its plain
+model id (`anthropic.claude-haiku-...`). Bedrock requires an _inference profile_: an id with a
+geography prefix (`us.anthropic.claude-haiku-4-5-20251001-v1:0`) that routes the call to a region
+of that geography (`global.` routes worldwide). It is the id you pass as `modelId`, and the IAM
+policy must allow invoking the profile and the model in the regions behind it. The default is the
+Haiku 4.5 profile. List what your account can use with:
+
+```sh
+aws bedrock list-inference-profiles --region us-west-2 --query "inferenceProfileSummaries[?contains(inferenceProfileId, 'haiku')].inferenceProfileId"
+```
+
+Anthropic models must also be enabled for the account (model access and the Anthropic use case
+form in the Bedrock console); otherwise the API answers `502`.
+
+The tests use a fake Bedrock client. One test calls the real model and only runs when asked, with
+a profile that can invoke it; it costs a few cents and never runs in CI:
+
+```sh
+AWS_PROFILE=my-profile RUN_BEDROCK_TESTS=1 uv run pytest tests/test_ingest_bedrock_real.py
+```
+
+### Backup
+
+`python -m app.backup` writes and restores every ingredient (with its unit conversions) and every
+recipe, drafts included, as one JSON file in the same schema the API returns
+(`IngredientRead` and `RecipeDetail`):
+
+```sh
+uv run python -m app.backup export backup.json
+uv run python -m app.backup import backup.json
+```
+
+The import is an upsert: ingredients are matched by name and recipes by slug, so it can run again
+and again without duplicates, and recipe lines find their ingredient by name. Ids and timestamps
+in the file are ignored, because they belong to one database. Each item is committed on its own: if
+an import fails half way, fix the problem and run it again. The import overwrites recipes and
+ingredients with the same slug or name, so it **refuses to run, and exits with code 1, when
+`APP_ENV` is `production`**, unless you pass `--allow-production`.
 
 ### Checks and tests
 
@@ -257,11 +338,13 @@ CI runs the web job when the frontend, root tooling or the API changes, and the 
 - **Phase 2: Connect the UI and real auth.** The frontend consumes the API, real authentication
   replaces the mock admin mode, recipes are created and edited from the UI, and images are
   self-hosted.
-- **Phase 3: Meal prep.** Cooking blocks, dishes and servings per block, aggregated shopping lists,
+- **Phase 3: AI ingestion (local).** Turn text or screenshots into a recipe proposal with Claude on
+  Bedrock, map ingredients to the catalog, review it in the editor and save it as a draft; delete
+  ingredients; JSON backup.
+- **Phase 4: Meal prep.** Cooking blocks, dishes and servings per block, aggregated shopping lists,
   and fridge and freezer shelf life.
-- **Phase 4: Deployment.** Choose the database (Aurora Serverless v2 or Neon), write the Terraform
-  for the whole stack, set up CD with GitHub Actions and OIDC, and add alarms and a budget.
-- **Phase 5: AI ingestion.** Turn text or a screenshot into a structured recipe draft with Bedrock,
-  map ingredients to the catalog, and add an editable preview before saving.
+- **Phase 5: Deployment.** Choose the database (Aurora Serverless v2 or Neon), write the Terraform
+  for the whole stack, set up CD with GitHub Actions and OIDC, real authentication, screenshot
+  storage in S3, and add alarms and a budget.
 
 Later: uBite consuming the API, and an MCP server for the personal agent.
