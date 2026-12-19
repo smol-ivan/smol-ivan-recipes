@@ -103,8 +103,9 @@ docker compose run --rm api python -m app.seed
 
 ### Frontend
 
-The public pages are static: Astro fetches the published recipes from the API when it builds (and
-on each request in the dev server). Start the API and load the seed first (see above).
+The public pages are static: Astro fetches the published recipes from the API when it builds. The
+dev server reads the list of recipes when it starts, so restart it to see recipes published after
+that. Start the API and load the seed first (see above).
 
 ```sh
 pnpm install

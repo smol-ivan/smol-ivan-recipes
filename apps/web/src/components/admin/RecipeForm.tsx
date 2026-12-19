@@ -842,6 +842,7 @@ function unitProblemsByRow(error: unknown, lineKeys: string[]): Record<string, R
 /** What the AI proposed, what is still unsaved and what to check. */
 function ProposalBanner({ proposal }: { proposal: IngestProposal }) {
   const { input_tokens: input, output_tokens: output } = proposal.usage;
+  const warnings = proposalWarnings(proposal);
   return (
     <aside
       class="flex flex-col gap-2 rounded border border-amber-500 bg-amber-500/5 p-4"
@@ -854,9 +855,9 @@ function ProposalBanner({ proposal }: { proposal: IngestProposal }) {
         Revisa todo antes de guardar: la IA puede equivocarse. Se guardará como borrador. Las líneas
         resaltadas necesitan un ingrediente del catálogo o una conversión a gramos.
       </p>
-      {proposal.warnings.length > 0 && (
+      {warnings.length > 0 && (
         <ul class="list-disc pl-5 text-body-sm text-on-surface">
-          {proposal.warnings.map((warning) => (
+          {warnings.map((warning) => (
             <li key={warning}>{warning}</li>
           ))}
         </ul>
@@ -866,4 +867,26 @@ function ProposalBanner({ proposal }: { proposal: IngestProposal }) {
       </p>
     </aside>
   );
+}
+
+/** The proposal's warnings in Spanish, worked out from its lines (the API's are in English). */
+function proposalWarnings(proposal: IngestProposal): string[] {
+  const count = (test: (line: IngestProposal['ingredients'][number]) => boolean) =>
+    proposal.ingredients.filter(test).length;
+  const warnings: string[] = [];
+  if (proposal.ingredients.length === 0) warnings.push('No se encontraron ingredientes.');
+  const unmatched = count((line) => line.status === 'unmatched');
+  if (unmatched > 0) warnings.push(`${unmatched} ingrediente(s) no están en el catálogo.`);
+  const missing = count((line) => line.status === 'unit_missing');
+  if (missing > 0) warnings.push(`${missing} ingrediente(s) no tienen conversión a gramos.`);
+  const noAmount = count((line) => line.quantity == null);
+  if (noAmount > 0) {
+    warnings.push(
+      `${noAmount} ingrediente(s) sin cantidad (al gusto): entran como opcionales con 1 g simbólico.`,
+    );
+  }
+  if (proposal.warnings.some((warning) => warning.includes('is taken'))) {
+    warnings.push('El slug que correspondía ya existe: se sugirió otro.');
+  }
+  return warnings;
 }
