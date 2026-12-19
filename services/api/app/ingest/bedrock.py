@@ -6,6 +6,7 @@ token usage of every call is logged to keep an eye on cost.
 """
 
 import asyncio
+import json
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -29,17 +30,46 @@ logger = logging.getLogger(__name__)
 
 
 class IngestError(Exception):
-    """The model could not give a recipe. ``timeout`` tells a timeout from a bad answer."""
+    """The model could not give a recipe.
 
-    def __init__(self, message: str, *, timeout: bool = False) -> None:
+    ``reason`` is one of ``timeout``, ``bedrock_error``, ``max_tokens``, ``no_tool_use`` or
+    ``invalid_response``. Everything known about the call is kept, so the attempt log can record
+    it: the stop reason, the tokens, the model's raw answer and the validation errors.
+    """
+
+    def __init__(
+        self,
+        message: str,
+        *,
+        reason: str,
+        stop_reason: str | None = None,
+        input_tokens: int | None = None,
+        output_tokens: int | None = None,
+        retry_attempts: int | None = None,
+        raw_response: str | None = None,
+        validation_errors: list[Any] | None = None,
+    ) -> None:
         super().__init__(message)
-        self.timeout = timeout
+        self.reason = reason
+        self.stop_reason = stop_reason
+        self.input_tokens = input_tokens
+        self.output_tokens = output_tokens
+        self.retry_attempts = retry_attempts
+        self.raw_response = raw_response
+        self.validation_errors = validation_errors
+
+    @property
+    def timeout(self) -> bool:
+        return self.reason == "timeout"
 
 
 @dataclass(frozen=True)
 class Extraction:
     draft: RecipeDraft
     usage: TokenUsage
+    stop_reason: str | None
+    raw_response: str
+    retry_attempts: int | None
 
 
 @lru_cache
@@ -97,13 +127,31 @@ async def extract_recipe(
         response = await asyncio.to_thread(client.converse, **request)
     except ReadTimeoutError as error:
         logger.warning("Bedrock timed out after %s s", settings.ingest_timeout_s)
-        raise IngestError("The model took too long to answer", timeout=True) from error
+        raise IngestError("The model took too long to answer", reason="timeout") from error
     except (ClientError, BotoCoreError) as error:
         # The message may name the account or the profile: log it, do not return it.
         logger.exception("Bedrock call failed")
-        raise IngestError("Bedrock could not process the request") from error
+        raise IngestError(
+            "Bedrock could not process the request",
+            reason="bedrock_error",
+            retry_attempts=_retry_attempts(getattr(error, "response", None)),
+        ) from error
 
     return _parse(response, settings)
+
+
+def _retry_attempts(response: Any) -> int | None:
+    """How many times boto3 retried the call itself (network, throttling)."""
+    value = ((response or {}).get("ResponseMetadata") or {}).get("RetryAttempts")
+    return int(value) if value is not None else None
+
+
+def _raw_answer(blocks: list[dict[str, Any]], tool_use: dict[str, Any] | None) -> str:
+    """The model's answer as text: the tool use's JSON, or its plain text if it did not call it."""
+    if tool_use is not None:
+        return json.dumps(tool_use.get("input"), ensure_ascii=False)
+    texts = [block["text"] for block in blocks if isinstance(block.get("text"), str)]
+    return "\n".join(texts) if texts else json.dumps(blocks, ensure_ascii=False, default=str)
 
 
 def _parse(response: Any, settings: Settings) -> Extraction:
@@ -113,28 +161,53 @@ def _parse(response: Any, settings: Settings) -> Extraction:
         output_tokens=int(raw_usage.get("outputTokens", 0)),
         model_id=settings.bedrock_model_id,
     )
+    stop_reason = response.get("stopReason")
+    retries = _retry_attempts(response)
     logger.info(
         "Bedrock ingest: model=%s input_tokens=%d output_tokens=%d stop_reason=%s",
         usage.model_id,
         usage.input_tokens,
         usage.output_tokens,
-        response.get("stopReason"),
+        stop_reason,
     )
-    if response.get("stopReason") == "max_tokens":
-        raise IngestError(
-            "The recipe is too long for the output limit; paste less text or fewer screenshots"
-        )
 
     blocks = (response.get("output") or {}).get("message", {}).get("content", [])
     tool_use = next(
         (b["toolUse"] for b in blocks if "toolUse" in b and b["toolUse"].get("name") == TOOL_NAME),
         None,
     )
+    known: dict[str, Any] = {
+        "stop_reason": stop_reason,
+        "input_tokens": usage.input_tokens,
+        "output_tokens": usage.output_tokens,
+        "retry_attempts": retries,
+        "raw_response": _raw_answer(blocks, tool_use),
+    }
+
+    if stop_reason == "max_tokens":
+        raise IngestError(
+            "The model's answer was cut off by the token limit "
+            f"(INGEST_MAX_TOKENS={settings.ingest_max_tokens}); "
+            "paste less text or fewer screenshots, or raise the limit",
+            reason="max_tokens",
+            **known,
+        )
     if tool_use is None:
-        raise IngestError("The model did not return a recipe")
+        raise IngestError("The model did not return a recipe", reason="no_tool_use", **known)
     try:
         draft = RecipeDraft.model_validate(tool_use.get("input"))
     except ValidationError as error:
         logger.warning("Bedrock returned an invalid recipe: %d errors", error.error_count())
-        raise IngestError("The model returned a recipe that is not valid") from error
-    return Extraction(draft=draft, usage=usage)
+        raise IngestError(
+            "The model returned a recipe that is not valid",
+            reason="invalid_response",
+            validation_errors=json.loads(error.json(include_url=False)),
+            **known,
+        ) from error
+    return Extraction(
+        draft=draft,
+        usage=usage,
+        stop_reason=stop_reason,
+        raw_response=known["raw_response"],
+        retry_attempts=retries,
+    )

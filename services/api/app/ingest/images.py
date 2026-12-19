@@ -30,6 +30,23 @@ class ImageRejected(ValueError):
 class PreparedImage:
     format: str
     data: bytes
+    # What it was before being shrunk (after the EXIF rotation), kept for the attempt log.
+    original_bytes: int
+    original_width: int
+    original_height: int
+    width: int
+    height: int
+
+    def summary(self) -> dict[str, int]:
+        """Sizes only, never the pixels: this is what an ingest attempt records."""
+        return {
+            "original_bytes": self.original_bytes,
+            "original_width": self.original_width,
+            "original_height": self.original_height,
+            "sent_bytes": len(self.data),
+            "sent_width": self.width,
+            "sent_height": self.height,
+        }
 
 
 def prepare_image(raw: bytes, *, name: str, max_bytes: int, max_side: int) -> PreparedImage:
@@ -57,10 +74,19 @@ def prepare_image(raw: bytes, *, name: str, max_bytes: int, max_side: int) -> Pr
     elif prepared.mode != "RGB":
         prepared = prepared.convert("RGB")
 
+    original_width, original_height = prepared.size
     prepared.thumbnail((max_side, max_side), Image.Resampling.LANCZOS)
     for quality in (85, 70, 55, 40):
         buffer = io.BytesIO()
         prepared.save(buffer, format="JPEG", quality=quality, optimize=True)
         if buffer.tell() <= _MAX_SENT_BYTES:
-            return PreparedImage(format="jpeg", data=buffer.getvalue())
+            return PreparedImage(
+                format="jpeg",
+                data=buffer.getvalue(),
+                original_bytes=len(raw),
+                original_width=original_width,
+                original_height=original_height,
+                width=prepared.width,
+                height=prepared.height,
+            )
     raise ImageRejected(f"Image {name!r} is too large even after shrinking", too_large=True)
