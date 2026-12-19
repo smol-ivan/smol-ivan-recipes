@@ -35,6 +35,7 @@ from app.schemas.recipe import (
     StepIn,
     StepRead,
 )
+from app.slugs import with_suffix
 from app.units import UnitConversionError, to_grams
 
 _LIST_FIELDS = ("tags", "ingredients", "steps", "notes")
@@ -374,3 +375,26 @@ async def _reload(session: AsyncSession, slug: str) -> Recipe:
     recipe = await get_recipe(session, slug)
     assert recipe is not None
     return recipe
+
+
+async def free_slug(session: AsyncSession, wanted: str) -> str:
+    """``wanted`` if no recipe has it, else ``wanted-2``, ``wanted-3``... the first one free."""
+    taken = set(
+        (
+            await session.scalars(
+                select(Recipe.slug).where(
+                    Recipe.slug.like(f"{_escape_like(wanted[:150])}%", escape="\\")
+                )
+            )
+        ).all()
+    )
+    if wanted not in taken:
+        return wanted
+    number = 2
+    while with_suffix(wanted, number) in taken:
+        number += 1
+    return with_suffix(wanted, number)
+
+
+def _escape_like(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")

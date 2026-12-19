@@ -91,3 +91,8 @@ async def _commit(session: AsyncSession) -> None:
         # A concurrent request took the name between the check and the commit.
         await session.rollback()
         raise ConflictError("The ingredient conflicts with an existing one") from error
+
+
+async def all_ingredients(session: AsyncSession) -> list[Ingredient]:
+    """The whole catalog, with unit conversions (it is small: used to match ingested recipes)."""
+    return list((await session.scalars(select(Ingredient).order_by(Ingredient.name))).all())
