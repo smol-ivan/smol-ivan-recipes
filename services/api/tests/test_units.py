@@ -96,3 +96,8 @@ def test_the_ingredients_own_conversion_wins() -> None:
         16
     )
     assert to_grams(D(1), "pizca", conversions={"pizca": D(1)}, density_g_per_ml=None) == D(1)
+
+
+def test_the_own_conversion_serves_every_spelling_of_the_measure() -> None:
+    for unit in ("taza", "tazas", "TZ", "tz."):
+        assert to_grams(D(1), unit, conversions={"Taza": D(120)}, density_g_per_ml=None) == D(120)
