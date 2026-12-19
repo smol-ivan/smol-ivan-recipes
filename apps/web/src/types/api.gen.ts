@@ -539,12 +539,17 @@ export interface components {
         ProposedIngredient: {
             /**
              * Name
-             * @description As the source writes it.
+             * @description As the source writes it, to show to the user.
              */
             name: string;
             /**
+             * Canonical Name
+             * @description The generic name the model gave (singular, no preparation): the name to use when the ingredient has to be created.
+             */
+            canonical_name: string;
+            /**
              * Quantity
-             * @description Amount as the source states it.
+             * @description Amount as the source states it; null when it gives none.
              */
             quantity: number | null;
             /** Unit */
@@ -569,7 +574,7 @@ export interface components {
             ingredient_name: string | null;
             /**
              * Quantity G
-             * @description Grams, only when matched.
+             * @description Grams, when matched. A line with no amount ('al gusto') is optional and gets a symbolic 1 g, whether or not it is matched, which does not count in nutrition.
              */
             quantity_g: number | null;
             /**

@@ -37,6 +37,8 @@ export interface IngestInfo {
   status: 'unmatched' | 'unit_missing';
   /** Why, as the API says it. */
   issue: string | null;
+  /** The generic name the AI gave ("salmón" for "lomos de salmón"): what to create. */
+  canonicalName: string;
   /** Nutrients per 100 g the model suggested for an ingredient that is not in the catalogue. */
   estimate: EstimatedNutrition | null;
 }
@@ -208,7 +210,12 @@ export function formFromProposal(proposal: IngestProposal): FormState {
           quantity: text(line.quantity),
           unit: line.unit ?? '',
           grams: text(line.quantity_g),
-          gramsSource: 'loaded' as const,
+          // A line without amount (al gusto) gets a symbolic 1 g that must survive changes of
+          // ingredient, so it is typed grams; the rest are converted again when they change.
+          gramsSource:
+            line.quantity == null && line.quantity_g != null
+              ? ('manual' as const)
+              : ('loaded' as const),
           note: line.note ?? '',
           group: line.group_name ?? '',
           optional: line.optional,
@@ -219,6 +226,7 @@ export function formFromProposal(proposal: IngestProposal): FormState {
               : {
                   status: line.status,
                   issue: line.issue,
+                  canonicalName: line.canonical_name,
                   estimate: line.estimated_nutrition,
                 },
         }))

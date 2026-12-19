@@ -205,7 +205,7 @@ export function IngredientRows({
               <div class="flex flex-wrap items-center gap-3 pl-7">
                 <p class="text-label-md text-on-surface">
                   <Icon name="auto_awesome" class="text-amber-600" /> «{row.ingredientName}» no está
-                  en el catálogo.
+                  en el catálogo; se creará como «{row.ingest?.canonicalName}».
                   {row.ingest?.estimate
                     ? ' La IA sugiere nutrientes; confírmalos al crearlo.'
                     : ' Créalo o elige uno parecido.'}
@@ -213,7 +213,9 @@ export function IngredientRows({
                 <button
                   type="button"
                   class="font-mono text-label-sm uppercase tracking-wider text-primary hover:underline"
-                  onClick={() => onCreateIngredient(row.key, row.ingredientName)}
+                  onClick={() =>
+                    onCreateIngredient(row.key, row.ingest?.canonicalName ?? row.ingredientName)
+                  }
                 >
                   Crear ingrediente
                 </button>
