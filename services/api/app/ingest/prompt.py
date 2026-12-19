@@ -21,8 +21,13 @@ missing, leave it null (or empty); if there is no recipe at all, return the clos
 result with empty ingredients and steps and a title that says so.
 - Ingredient `name` is the ingredient as written, without amount or preparation (put "picado" \
 in `note`). One line per ingredient.
+- Ingredient `canonical_name` is the generic ingredient in Spanish, singular and lowercase, \
+without preparation or quantity words: "lomos de salmón" → "salmón", "dientes de ajo picados" \
+→ "ajo", "cebollas moradas" → "cebolla morada". It is used to look the ingredient up in a \
+catalog.
+- "Al gusto", "c/n" or any ingredient without a stated amount: leave `quantity` and `unit` null.
 - Convert amounts to a number and a unit: "1/2 taza" → quantity 0.5, unit "taza". Use \
-singular, lowercase units: g, kg, ml, l, cucharada, cucharadita, taza, diente, pieza.
+singular, lowercase units: g, kg, ml, l, cucharada, cucharadita, taza, pizca, diente, pieza.
 - For every ingredient give `estimated_nutrition` per 100 g from general food-composition \
 knowledge. These are only estimates for a person to review.
 - Split the method into short steps; keep their order.

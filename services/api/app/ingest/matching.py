@@ -52,22 +52,41 @@ class Catalog:
             self._exact.setdefault(key, ingredient)
             self._loose.setdefault(_singular(key), ingredient)
 
-    def find(self, name: str) -> Ingredient | None:
-        key = normalize(name)
-        return self._exact.get(key) or self._loose.get(_singular(key))
+    def find(self, *names: str) -> Ingredient | None:
+        """The ingredient for the first of ``names`` that matches (the canonical name goes
+        first, then the text as the source wrote it)."""
+        for name in names:
+            key = normalize(name)
+            found = self._exact.get(key) or self._loose.get(_singular(key))
+            if found is not None:
+                return found
+        return None
+
+
+# Units that say "no amount": the ingredient is there, but nobody can weigh it.
+_NO_AMOUNT_UNITS = frozenset({"al gusto", "c/n", "cantidad necesaria", "cn"})
+# Grams given to a line without an amount, so it can be saved. It is optional, so the recipe's
+# nutrition ignores it.
+SYMBOLIC_GRAMS = Decimal(1)
 
 
 def match_line(catalog: Catalog, line: DraftIngredient) -> ProposedIngredient:
     quantity = to_decimal(line.quantity) if line.quantity is not None else None
+    unit = line.unit.strip() if line.unit else None
+    no_amount = quantity is None or (unit is not None and unit.lower() in _NO_AMOUNT_UNITS)
+    if no_amount:
+        quantity, unit = None, None
     base = {
         "name": line.name,
+        "canonical_name": line.canonical_name,
         "quantity": quantity,
-        "unit": line.unit,
+        "unit": unit,
         "note": line.note,
         "group_name": line.group_name,
-        "optional": line.optional,
+        # "Al gusto" is never counted: optional, with a symbolic weight.
+        "optional": line.optional or no_amount,
     }
-    ingredient = catalog.find(line.name)
+    ingredient = catalog.find(line.canonical_name, line.name)
     if ingredient is None:
         estimate = None
         if line.estimated_nutrition is not None:
@@ -78,13 +97,22 @@ def match_line(catalog: Catalog, line: DraftIngredient) -> ProposedIngredient:
             status=LineStatus.UNMATCHED,
             ingredient_id=None,
             ingredient_name=None,
-            quantity_g=None,
+            quantity_g=SYMBOLIC_GRAMS if no_amount else None,
             issue="Not in the catalog",
             estimated_nutrition=estimate,
         )
 
     matched = {"ingredient_id": ingredient.id, "ingredient_name": ingredient.name}
-    grams, issue = _grams(ingredient, quantity, line.unit)
+    if no_amount or quantity is None:
+        return ProposedIngredient(
+            **base,
+            **matched,
+            status=LineStatus.MATCHED,
+            quantity_g=SYMBOLIC_GRAMS,
+            issue=None,
+            estimated_nutrition=None,
+        )
+    grams, issue = _grams(ingredient, quantity, unit)
     return ProposedIngredient(
         **base,
         **matched,
@@ -96,10 +124,8 @@ def match_line(catalog: Catalog, line: DraftIngredient) -> ProposedIngredient:
 
 
 def _grams(
-    ingredient: Ingredient, quantity: Decimal | None, unit: str | None
+    ingredient: Ingredient, quantity: Decimal, unit: str | None
 ) -> tuple[Decimal | None, str | None]:
-    if quantity is None:
-        return None, "The source gives no amount"
     if unit is None:
         # A bare count ("2 huevos"): only the ingredient's own conversions can say how much.
         unit = "pieza"

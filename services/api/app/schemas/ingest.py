@@ -40,8 +40,16 @@ class DraftIngredient(_Strict):
     name: _Text = Field(
         description="Ingredient name exactly as the source writes it, without the amount."
     )
+    canonical_name: _Text = Field(
+        description=(
+            "The generic ingredient, in Spanish, singular, lowercase and without preparation, "
+            'for matching a catalog: "lomos de salmón" → "salmón", '
+            '"dientes de ajo picados" → "ajo".'
+        )
+    )
     quantity: Annotated[float, Field(gt=0, le=1_000_000)] | None = Field(
-        default=None, description="Numeric amount; null when the source gives none."
+        default=None,
+        description='Numeric amount; null when the source gives none (for example "al gusto").',
     )
     unit: Annotated[str, Field(min_length=1, max_length=50)] | None = Field(
         default=None,
@@ -129,8 +137,14 @@ class EstimatedNutrition(BaseModel):
 
 
 class ProposedIngredient(BaseModel):
-    name: str = Field(description="As the source writes it.")
-    quantity: JsonDecimal | None = Field(description="Amount as the source states it.")
+    name: str = Field(description="As the source writes it, to show to the user.")
+    canonical_name: str = Field(
+        description="The generic name the model gave (singular, no preparation): the name to "
+        "use when the ingredient has to be created."
+    )
+    quantity: JsonDecimal | None = Field(
+        description="Amount as the source states it; null when it gives none."
+    )
     unit: str | None
     note: str | None
     group_name: str | None
@@ -143,7 +157,12 @@ class ProposedIngredient(BaseModel):
     )
     ingredient_id: int | None = Field(description="Catalog ingredient; null when unmatched.")
     ingredient_name: str | None = Field(description="Catalog name of the matched ingredient.")
-    quantity_g: JsonDecimal | None = Field(description="Grams, only when matched.")
+    quantity_g: JsonDecimal | None = Field(
+        description=(
+            "Grams, when matched. A line with no amount ('al gusto') is optional and gets a "
+            "symbolic 1 g, whether or not it is matched, which does not count in nutrition."
+        )
+    )
     issue: str | None = Field(description="Why the line is unmatched or unit_missing.")
     estimated_nutrition: EstimatedNutrition | None = Field(
         description="Only for unmatched lines, when the model suggested values."

@@ -177,6 +177,11 @@ def _warnings(lines: list[Any], *, slug_changed: bool, wanted: str) -> list[str]
         warnings.append(f"{unmatched} ingredient(s) are not in the catalog")
     if missing:
         warnings.append(f"{missing} ingredient(s) have no conversion to grams")
+    no_amount = sum(1 for line in lines if line.quantity is None)
+    if no_amount:
+        warnings.append(
+            f"{no_amount} ingredient(s) have no amount: added as optional with a symbolic 1 g"
+        )
     if slug_changed:
         warnings.append(f"The slug {wanted!r} is taken; a different one was suggested")
     return warnings

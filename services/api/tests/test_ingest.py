@@ -21,15 +21,22 @@ DRAFT: dict[str, Any] = {
     "prep_min": 10,
     "cook_min": 15,
     "ingredients": [
-        {"name": "Salmón", "quantity": 400, "unit": "g"},
-        {"name": "dientes de ajo", "quantity": 2, "unit": "diente"},
-        {"name": "Ajo morado", "quantity": 2, "unit": "diente", "note": "picado"},
-        {"name": "salsa de soya", "quantity": 3, "unit": "cucharada"},
-        {"name": "mirin", "quantity": 2, "unit": "cucharada", "estimated_nutrition": {
+        {"name": "lomos de salmón", "canonical_name": "salmón", "quantity": 400, "unit": "g"},
+        {"name": "dientes de ajo picados", "canonical_name": "ajo", "quantity": 2,
+         "unit": "diente"},
+        {"name": "Ajo morado", "canonical_name": "ajo morado", "quantity": 1, "unit": "pizca"},
+        {"name": "salsa de soya", "canonical_name": "salsa de soya", "quantity": 3,
+         "unit": "cucharada"},
+        {"name": "shoyu", "canonical_name": "salsa oriental", "quantity": 1, "unit": "cdta"},
+        {"name": "salmón ahumado", "canonical_name": "salmón", "quantity": 1, "unit": "rebanada"},
+        {"name": "mirin", "canonical_name": "mirin", "quantity": 2, "unit": "cucharada",
+         "estimated_nutrition": {
             "kcal": 241, "protein_g": 0.2, "carbs_g": 43, "fat_g": 0, "fiber_g": 0,
             "sugar_g": 40, "sodium_mg": 5,
         }},
-        {"name": "sal"},
+        {"name": "sal", "canonical_name": "sal"},
+        {"name": "pimienta al gusto", "canonical_name": "pimienta", "unit": "al gusto"},
+        {"name": "ajo al gusto", "canonical_name": "ajo"},
     ],
     "steps": [{"instruction": "Sellar el salmón.", "stage_label": "SELLADO"}],
     "notes": [{"type": "note", "content": "Mejor al día siguiente."}],
@@ -103,35 +110,64 @@ async def test_proposal_matches_the_catalog_and_saves_nothing(
     }
     lines = {line["name"]: line for line in body["ingredients"]}
 
-    salmon = lines["Salmón"]
+    # The canonical name matches ("lomos de salmón" is not in the catalog, "salmón" is).
+    salmon = lines["lomos de salmón"]
     assert salmon["status"] == "matched"
     assert salmon["ingredient_id"] == catalog["salmón"]
     assert salmon["quantity_g"] == 400
+    assert salmon["canonical_name"] == "salmón"
+    ajo = lines["dientes de ajo picados"]
+    assert (ajo["status"], ajo["ingredient_id"], ajo["quantity_g"]) == (
+        "matched",
+        catalog["ajo"],
+        6,
+    )
 
-    # Plural and alias, with different case and accents.
-    assert lines["dientes de ajo"]["status"] == "unmatched"
+    # Alias, with other case and accents; a pinch is 0.5 g.
     assert lines["Ajo morado"]["status"] == "matched"
-    assert lines["Ajo morado"]["quantity_g"] == 6
+    assert lines["Ajo morado"]["quantity_g"] == 0.5
 
-    # In the catalog, but "cucharada" is not a unit of soy sauce and it has a density only.
+    # A tablespoon through the density: 3 * 15 ml * 1.082 g/ml.
     soy = lines["salsa de soya"]
-    assert soy["status"] == "unit_missing"
-    assert soy["ingredient_id"] == catalog["salsa de soya"]
-    assert soy["quantity_g"] is None
-    assert "cucharada" in soy["issue"]
+    assert (soy["status"], soy["quantity_g"]) == ("matched", 48.69)
+
+    # The canonical name matches nothing, so the text as written is tried: it is an alias.
+    shoyu = lines["shoyu"]
+    assert (shoyu["status"], shoyu["ingredient_id"]) == ("matched", catalog["salsa de soya"])
+    assert shoyu["quantity_g"] == 5.41
+
+    # In the catalog, but "rebanada" has no conversion.
+    sliced = lines["salmón ahumado"]
+    assert sliced["status"] == "unit_missing"
+    assert sliced["ingredient_id"] == catalog["salmón"]
+    assert sliced["quantity_g"] is None
+    assert "rebanada" in sliced["issue"]
 
     mirin = lines["mirin"]
     assert mirin["status"] == "unmatched"
     assert mirin["ingredient_id"] is None
+    assert mirin["quantity_g"] is None
     assert mirin["estimated_nutrition"]["estimated_by_ai"] is True
     assert mirin["estimated_nutrition"]["kcal"] == 241
 
-    # No amount at all, and not in the catalog.
-    assert lines["sal"]["status"] == "unmatched"
-    assert lines["sal"]["estimated_nutrition"] is None
+    # No amount: optional with a symbolic 1 g, in the catalog or not.
+    salt = lines["sal"]
+    assert (salt["status"], salt["optional"], salt["quantity"], salt["quantity_g"]) == (
+        "unmatched",
+        True,
+        None,
+        1,
+    )
+    pepper = lines["pimienta al gusto"]
+    assert (pepper["status"], pepper["optional"], pepper["unit"]) == ("unmatched", True, None)
+    garlic = lines["ajo al gusto"]
+    assert (garlic["status"], garlic["optional"], garlic["quantity_g"]) == ("matched", True, 1)
+    assert garlic["ingredient_id"] == catalog["ajo"]
+    assert lines["lomos de salmón"]["optional"] is False
 
     assert any("not in the catalog" in w for w in body["warnings"])
     assert any("no conversion" in w for w in body["warnings"])
+    assert any("symbolic 1 g" in w for w in body["warnings"])
 
     # Not saved.
     assert (await client.get("/recipes", params={"status": ["draft", "published"]})).json() == []
@@ -145,6 +181,7 @@ async def test_matched_lines_drop_the_estimate(
         "ingredients": [
             {
                 "name": "ajo",
+                "canonical_name": "ajo",
                 "quantity": 1,
                 "unit": "diente",
                 "estimated_nutrition": {
