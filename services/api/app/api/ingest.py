@@ -2,15 +2,17 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Annotated, Any, NoReturn
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings, get_settings
 from app.db import SessionDep
-from app.ingest.attempts import AttemptRecorder
+from app.ingest.attempts import AttemptRecorder, estimated_cost_usd
 from app.ingest.bedrock import IngestError, extract_recipe, get_bedrock_client
 from app.ingest.images import ImageRejected, PreparedImage, prepare_image
 from app.ingest.matching import Catalog, match_line
+from app.models import IngestAttempt
 from app.repositories import ingredients as ingredients_repo
 from app.repositories import recipes as recipes_repo
 from app.schemas.ingest import (
@@ -20,6 +22,7 @@ from app.schemas.ingest import (
     ProposedNote,
     ProposedStep,
 )
+from app.schemas.ingest_attempt import IngestAttemptDetail, IngestAttemptSummary
 from app.slugs import slugify
 
 if TYPE_CHECKING:
@@ -164,6 +167,58 @@ async def ingest_recipe(
         warnings=warnings,
         usage=extraction.usage,
         attempt_id=recorder.attempt_id,
+    )
+
+
+def _summary(row: IngestAttempt) -> dict[str, Any]:
+    return {
+        "attempt_id": row.attempt_id,
+        "created_at": row.created_at,
+        "status": row.status,
+        "error_reason": row.error_reason,
+        "model_id": row.model_id,
+        "input_tokens": row.input_tokens,
+        "output_tokens": row.output_tokens,
+        "estimated_cost_usd": estimated_cost_usd(row.model_id, row.input_tokens, row.output_tokens),
+        "duration_ms": row.duration_ms,
+    }
+
+
+@router.get("/ingest/attempts", response_model=list[IngestAttemptSummary])
+async def list_attempts(
+    session: SessionDep,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[IngestAttemptSummary]:
+    """The ingest attempts, newest first."""
+    rows = await session.scalars(
+        select(IngestAttempt)
+        .order_by(IngestAttempt.created_at.desc(), IngestAttempt.attempt_id)
+        .limit(limit)
+        .offset(offset)
+    )
+    return [IngestAttemptSummary(**_summary(row)) for row in rows]
+
+
+@router.get(
+    "/ingest/attempts/{attempt_id}",
+    response_model=IngestAttemptDetail,
+    responses={status.HTTP_404_NOT_FOUND: {"description": "No such attempt (or it was pruned)."}},
+)
+async def get_attempt(attempt_id: str, session: SessionDep) -> IngestAttemptDetail:
+    """Everything recorded about one attempt, with the model's raw answer."""
+    row = await session.get(IngestAttempt, attempt_id)
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Ingest attempt not found")
+    return IngestAttemptDetail(
+        **_summary(row),
+        prompt_version=row.prompt_version,
+        stop_reason=row.stop_reason,
+        retry_attempts=row.retry_attempts,
+        input_summary=row.input_summary,
+        error_message=row.error_message,
+        error_detail=row.error_detail,
+        raw_response=row.raw_response,
     )
 
 
