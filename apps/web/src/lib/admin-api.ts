@@ -2,12 +2,14 @@
  * Browser client for the recipes API, used by the admin islands (/admin). The base URL comes from
  * PUBLIC_API_URL; the API must allow this site's origin in CORS_ORIGINS.
  *
- * There is no authentication yet (Phase 4): every write is open, and only runs locally.
+ * There is no authentication yet (Phase 5): every write is open, and only runs locally.
  */
 import { PUBLIC_API_URL } from 'astro:env/client';
 import type {
   Ingredient,
+  IngestProposal,
   IngredientCreate,
+  IngredientInUse,
   IngredientUpdate,
   NutritionPreview,
   NutritionPreviewIn,
@@ -34,6 +36,8 @@ export class AdminApiError extends Error {
     /** Validation errors of a 422, as the API sends them. */
     readonly details: ValidationError[] = [],
     options?: ErrorOptions,
+    /** The parsed response body, for errors that carry more than a message. */
+    readonly body?: unknown,
   ) {
     super(message, options);
     this.name = 'AdminApiError';
@@ -120,25 +124,47 @@ function errorFrom(method: string, status: number, data: unknown): AdminApiError
   const detail = (data as { detail?: unknown } | null)?.detail;
   if (Array.isArray(detail)) {
     const details = detail as ValidationError[];
-    return new AdminApiError(details.map(describeValidationError).join('\n'), status, details);
+    return new AdminApiError(
+      details.map(describeValidationError).join('\n'),
+      status,
+      details,
+      undefined,
+      data,
+    );
   }
   const text = typeof detail === 'string' ? detail : `${method} respondió ${status}`;
-  return new AdminApiError(text, status);
+  return new AdminApiError(text, status, [], undefined, data);
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+interface RequestOptions {
+  /** Cancel the request after this many milliseconds. */
+  timeoutMs?: number;
+}
+
+/** A JSON body, or a FormData (multipart: the browser sets the Content-Type with its boundary). */
+async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  { timeoutMs }: RequestOptions = {},
+): Promise<T> {
   const url = new URL(path, PUBLIC_API_URL);
+  const isForm = body instanceof FormData;
   let response: Response;
   try {
     response = await fetch(url, {
       method,
       headers: {
         Accept: 'application/json',
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(body === undefined || isForm ? {} : { 'Content-Type': 'application/json' }),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
+      signal: timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs),
     });
   } catch (cause) {
+    if (cause instanceof DOMException && cause.name === 'TimeoutError') {
+      throw new AdminApiError('El API tardó demasiado en responder. Intenta de nuevo.', 504);
+    }
     throw new AdminApiError(
       `No se pudo conectar con el API en ${url.origin}. ¿Está corriendo? Revisa PUBLIC_API_URL ` +
         'y que CORS_ORIGINS del API incluya este sitio.',
@@ -210,4 +236,43 @@ export function createIngredient(body: IngredientCreate): Promise<Ingredient> {
 
 export function updateIngredient(id: number, body: IngredientUpdate): Promise<Ingredient> {
   return request('PATCH', `/ingredients/${id}`, body);
+}
+
+export function deleteIngredient(id: number): Promise<void> {
+  return request('DELETE', `/ingredients/${id}`);
+}
+
+/** The recipes that block deleting an ingredient, from the 409 of ``deleteIngredient``. */
+export function recipesUsingIngredient(error: unknown): IngredientInUse['recipes'] {
+  if (!(error instanceof AdminApiError) || error.status !== 409) return [];
+  const recipes = (error.body as Partial<IngredientInUse> | null)?.recipes;
+  return Array.isArray(recipes) ? recipes : [];
+}
+
+/** A slug like ``base-2`` that no recipe has yet, or null if the first few are taken. */
+export async function suggestFreeSlug(base: string): Promise<string | null> {
+  for (let n = 2; n <= 20; n += 1) {
+    const candidate = `${base}-${n}`;
+    try {
+      await getRecipe(candidate);
+    } catch (error) {
+      if (error instanceof AdminApiError && error.status === 404) return candidate;
+      throw error;
+    }
+  }
+  return null;
+}
+
+/** Ask the AI to read a recipe from text and/or screenshots. Saves nothing: it is a proposal. */
+export function ingestRecipe(input: {
+  text: string;
+  sourceUrl: string;
+  images: File[];
+}): Promise<IngestProposal> {
+  const form = new FormData();
+  if (input.text.trim()) form.append('text', input.text);
+  if (input.sourceUrl.trim()) form.append('source_url', input.sourceUrl.trim());
+  for (const image of input.images) form.append('images', image);
+  // The API gives the model about a minute; leave a margin for shrinking the images.
+  return request('POST', '/ingest', form, { timeoutMs: 90_000 });
 }

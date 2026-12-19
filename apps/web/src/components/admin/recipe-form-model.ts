@@ -3,6 +3,8 @@
  * DOM and no requests.
  */
 import type {
+  EstimatedNutrition,
+  IngestProposal,
   RecipeCategory,
   RecipeCreate,
   RecipeDetail,
@@ -30,6 +32,17 @@ export interface MetaState {
   tags: string;
 }
 
+/** What the AI ingestion found out about a line that needs the user's attention. */
+export interface IngestInfo {
+  status: 'unmatched' | 'unit_missing';
+  /** Why, as the API says it. */
+  issue: string | null;
+  /** The generic name the AI gave ("salmón" for "lomos de salmón"): what to create. */
+  canonicalName: string;
+  /** Nutrients per 100 g the model suggested for an ingredient that is not in the catalogue. */
+  estimate: EstimatedNutrition | null;
+}
+
 export interface IngredientRow {
   key: string;
   ingredientId: number | null;
@@ -46,6 +59,8 @@ export interface IngredientRow {
   group: string;
   optional: boolean;
   discarded: boolean;
+  /** Set on lines of an AI proposal that were not fully matched. */
+  ingest?: IngestInfo;
 }
 
 export interface StepRow {
@@ -167,10 +182,78 @@ export function formFromRecipe(recipe: RecipeDetail): FormState {
   };
 }
 
+/** The editor's state for an AI proposal: a draft, nothing saved, lines to review marked. */
+export function formFromProposal(proposal: IngestProposal): FormState {
+  return {
+    meta: {
+      title: proposal.title,
+      slug: proposal.slug,
+      description: proposal.description,
+      category: proposal.category,
+      role: proposal.role ?? '',
+      servings: String(proposal.servings),
+      prepMin: String(proposal.prep_min),
+      cookMin: String(proposal.cook_min),
+      fridgeDays: '',
+      freezerDays: '',
+      sourceUrl: proposal.source_url ?? '',
+      imageUrl: '',
+      status: 'draft',
+      tags: proposal.tags.join(', '),
+    },
+    ingredients: proposal.ingredients.length
+      ? proposal.ingredients.map((line) => ({
+          key: rowKey(),
+          ingredientId: line.ingredient_id,
+          // The name as the source wrote it stays visible until a catalogue ingredient is chosen.
+          ingredientName: line.ingredient_name ?? line.name,
+          quantity: text(line.quantity),
+          unit: line.unit ?? '',
+          grams: text(line.quantity_g),
+          // A line without amount (al gusto) gets a symbolic 1 g that must survive changes of
+          // ingredient, so it is typed grams; the rest are converted again when they change.
+          gramsSource:
+            line.quantity == null && line.quantity_g != null
+              ? ('manual' as const)
+              : ('loaded' as const),
+          note: line.note ?? '',
+          group: line.group_name ?? '',
+          optional: line.optional,
+          discarded: false,
+          ingest:
+            line.status === 'matched'
+              ? undefined
+              : {
+                  status: line.status,
+                  issue: line.issue,
+                  canonicalName: line.canonical_name,
+                  estimate: line.estimated_nutrition,
+                },
+        }))
+      : [emptyIngredient()],
+    steps: proposal.steps.length
+      ? proposal.steps.map((step) => ({
+          key: rowKey(),
+          instruction: step.instruction,
+          stage: step.stage_label ?? '',
+          condition: step.condition_label ?? '',
+        }))
+      : [emptyStep()],
+    notes: proposal.notes.map((note) => ({
+      key: rowKey(),
+      type: note.type,
+      relatedTo: note.related_to ?? '',
+      content: note.content,
+    })),
+  };
+}
+
 /** Changes to a row's amount or ingredient drop grams that only came from the saved recipe. */
 export function withAmountChange(row: IngredientRow, changes: Partial<IngredientRow>) {
   const next = { ...row, ...changes };
   if (row.gramsSource === 'loaded' && !('grams' in changes)) next.grams = '';
+  // Choosing a catalogue ingredient settles an AI line that was not in the catalogue.
+  if (changes.ingredientId != null && row.ingest?.status === 'unmatched') next.ingest = undefined;
   return next;
 }
 

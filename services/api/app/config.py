@@ -27,6 +27,19 @@ class Settings(BaseSettings):
     # refuse to run.
     app_env: str = "development"
 
+    # AI ingestion (Amazon Bedrock). Credentials are never settings: boto3 finds them through
+    # the standard AWS chain (AWS_PROFILE, SSO, environment, instance role).
+    bedrock_region: str = "us-west-2"
+    # An inference profile id ("us." prefix): Claude Haiku cannot be invoked directly there.
+    bedrock_model_id: str = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
+    ingest_max_tokens: int = Field(default=4096, ge=256, le=32_000)
+    ingest_timeout_s: float = Field(default=60, gt=0)
+    ingest_max_text_chars: int = Field(default=20_000, ge=1)
+    ingest_max_images: int = Field(default=5, ge=1, le=20)
+    # Largest image accepted, and the longest side an image is reduced to before it is sent.
+    ingest_max_image_bytes: int = Field(default=8 * 1024 * 1024, ge=1)
+    ingest_image_max_side: int = Field(default=1568, ge=64)
+
     # Browser origins allowed to call the API (CORS), comma separated, such as
     # "http://localhost:4321" for the Astro dev server. Empty: no CORS headers at all.
     cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=list)

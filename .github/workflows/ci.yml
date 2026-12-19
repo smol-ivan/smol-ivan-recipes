@@ -87,7 +87,10 @@ jobs:
           uv sync --locked --no-dev
           uv run alembic upgrade head
           uv run python -m app.seed
-          nohup uv run uvicorn app.main:app --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/api.log" 2>&1 &
+          # Run uvicorn from the virtualenv, not through `uv run`: a long-lived uv process holds
+          # the uv cache lock, and the cache cleanup of setup-uv then waits 300 s and fails.
+          nohup .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/api.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/api.pid"
           for _ in $(seq 1 30); do
             curl -sf "$API_URL/health" > /dev/null && exit 0
             sleep 1
@@ -121,6 +124,10 @@ jobs:
       - name: API log
         if: failure()
         run: cat "$RUNNER_TEMP/api.log" || true
+
+      - name: Stop the API
+        if: always()
+        run: kill "$(cat "$RUNNER_TEMP/api.pid")" || true
 
   api:
     name: API (ruff, mypy, pytest)

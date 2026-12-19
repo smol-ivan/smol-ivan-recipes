@@ -60,11 +60,16 @@ export function IngredientRows({
         ];
         const computed = computedGrams[row.key];
         const n = index + 1;
+        // A line of an AI proposal whose ingredient is not in the catalogue yet.
+        const toCreate = row.ingest?.status === 'unmatched' && row.ingredientId === null;
+        // ...or whose amount could not be converted to grams, until the API converts it.
+        const toConvert =
+          row.ingest?.status === 'unit_missing' && computed === undefined && row.grams === '';
 
         return (
           <div
             key={row.key}
-            class={`flex flex-col gap-2 rounded border p-3 ${problem ? 'border-error' : 'border-outline-variant'}`}
+            class={`flex flex-col gap-2 rounded border p-3 ${problem ? 'border-error' : toCreate || toConvert ? 'border-amber-500 bg-amber-500/5' : 'border-outline-variant'}`}
           >
             <div class="flex flex-wrap items-start gap-2">
               <span class="mt-2 w-5 font-mono text-label-md text-outline">{n}</span>
@@ -195,6 +200,37 @@ export function IngredientRows({
                 </button>
               )}
             </div>
+
+            {toCreate && (
+              <div class="flex flex-wrap items-center gap-3 pl-7">
+                <p class="text-label-md text-on-surface">
+                  <Icon name="auto_awesome" class="text-amber-600" /> «{row.ingredientName}» no está
+                  en el catálogo; se creará como «{row.ingest?.canonicalName}».
+                  {row.ingest?.estimate
+                    ? ' La IA sugiere nutrientes; confírmalos al crearlo.'
+                    : ' Créalo o elige uno parecido.'}
+                </p>
+                <button
+                  type="button"
+                  class="font-mono text-label-sm uppercase tracking-wider text-primary hover:underline"
+                  onClick={() =>
+                    onCreateIngredient(row.key, row.ingest?.canonicalName ?? row.ingredientName)
+                  }
+                >
+                  Crear ingrediente
+                </button>
+              </div>
+            )}
+
+            {toConvert && (
+              <p class="pl-7 text-label-md text-on-surface">
+                <Icon name="auto_awesome" class="text-amber-600" />{' '}
+                {row.quantity
+                  ? `La IA leyó ${row.quantity} ${row.unit || '(sin unidad)'}, pero «${row.ingredientName}» no tiene esa conversión a gramos.`
+                  : 'La receta no da una cantidad para este ingrediente.'}{' '}
+                Corrige la cantidad y la unidad, o escribe los gramos.
+              </p>
+            )}
 
             {problem && (
               <div class="flex flex-wrap items-center gap-3 pl-7">

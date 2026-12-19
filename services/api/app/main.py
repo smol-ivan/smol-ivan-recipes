@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import health, ingredients, recipes
+from app.api import health, ingest, ingredients, recipes
 from app.config import Settings, get_settings
 from app.db import create_engine, create_sessionmaker
 
@@ -29,7 +29,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version="0.1.0",
         description=(
             "Recipes, ingredients and computed nutrition. There is no authentication yet "
-            "(planned for Phase 4): every endpoint, including writes, is open."
+            "(planned for Phase 5): every endpoint, including writes, is open."
         ),
         lifespan=lifespan,
     )
@@ -43,6 +43,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(recipes.router)
     app.include_router(ingredients.router)
+    app.include_router(ingest.router)
     return app
 
 

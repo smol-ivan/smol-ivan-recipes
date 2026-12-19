@@ -132,7 +132,12 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Ingredient
+         * @description Delete an ingredient that no recipe uses. If some do, nothing is deleted and the
+         *     response is 409 with those recipes.
+         */
+        delete: operations["delete_ingredient_ingredients__ingredient_id__delete"];
         options?: never;
         head?: never;
         /**
@@ -142,10 +147,81 @@ export interface paths {
         patch: operations["update_ingredient_ingredients__ingredient_id__patch"];
         trace?: never;
     };
+    "/ingest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ingest Recipe
+         * @description Read a recipe from text and/or screenshots with Claude on Bedrock and propose it.
+         *
+         *     **Nothing is saved**: the response is a proposal to review and then create with
+         *     ``POST /recipes``. Each ingredient is matched with the catalog (``matched``, ``unmatched`` or
+         *     ``unit_missing``); nutrients suggested for unmatched ones are estimates by the model. The
+         *     text and the images are treated as untrusted content.
+         */
+        post: operations["ingest_recipe_ingest_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Body_ingest_recipe_ingest_post */
+        Body_ingest_recipe_ingest_post: {
+            /**
+             * Text
+             * @description Pasted text: a description or a comment with the recipe.
+             */
+            text?: string | null;
+            /**
+             * Source Url
+             * @description Where the recipe comes from. It is never fetched.
+             */
+            source_url?: string | null;
+            /**
+             * Images
+             * @description Screenshots (JPEG, PNG or WebP). They are shrunk and not stored.
+             */
+            images?: string[] | null;
+        };
+        /**
+         * EstimatedNutrition
+         * @description Nutrients per 100 g suggested by the model for an ingredient that is not in the catalog.
+         *     They are never stored on their own: the user confirms or corrects them in the form that
+         *     creates the ingredient.
+         */
+        EstimatedNutrition: {
+            /**
+             * Estimated By Ai
+             * @default true
+             * @constant
+             */
+            estimated_by_ai: true;
+            /** Kcal */
+            kcal: number;
+            /** Protein G */
+            protein_g: number;
+            /** Carbs G */
+            carbs_g: number;
+            /** Fat G */
+            fat_g: number;
+            /** Fiber G */
+            fiber_g: number;
+            /** Sugar G */
+            sugar_g: number;
+            /** Sodium Mg */
+            sodium_mg: number;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -163,6 +239,42 @@ export interface components {
              * @enum {string}
              */
             database: "ok" | "unavailable";
+        };
+        /**
+         * IngestProposal
+         * @description A recipe to review. Nothing is saved: the client opens it in the editor.
+         */
+        IngestProposal: {
+            /** Source Url */
+            source_url: string | null;
+            /**
+             * Slug
+             * @description Unused by any recipe at the moment of the request.
+             */
+            slug: string;
+            /** Title */
+            title: string;
+            /** Description */
+            description: string;
+            category: components["schemas"]["RecipeCategory"];
+            role: components["schemas"]["RecipeRole"] | null;
+            /** Servings */
+            servings: number;
+            /** Prep Min */
+            prep_min: number;
+            /** Cook Min */
+            cook_min: number;
+            /** Ingredients */
+            ingredients: components["schemas"]["ProposedIngredient"][];
+            /** Steps */
+            steps: components["schemas"]["ProposedStep"][];
+            /** Notes */
+            notes: components["schemas"]["ProposedNote"][];
+            /** Tags */
+            tags: string[];
+            /** Warnings */
+            warnings: string[];
+            usage: components["schemas"]["TokenUsage"];
         };
         /**
          * IngredientCreate
@@ -251,6 +363,16 @@ export interface components {
             source_id?: string | null;
             /** Unit Conversions */
             unit_conversions?: components["schemas"]["UnitConversionIn"][];
+        };
+        /**
+         * IngredientInUse
+         * @description Response of ``DELETE /ingredients/{id}`` when recipes still use the ingredient.
+         */
+        IngredientInUse: {
+            /** Detail */
+            detail: string;
+            /** Recipes */
+            recipes: components["schemas"]["RecipeRef"][];
         };
         /** IngredientRead */
         IngredientRead: {
@@ -344,6 +466,11 @@ export interface components {
             unit_conversions?: components["schemas"]["UnitConversionIn"][] | null;
         };
         /**
+         * LineStatus
+         * @enum {string}
+         */
+        LineStatus: "matched" | "unmatched" | "unit_missing";
+        /**
          * NoteType
          * @enum {string}
          */
@@ -407,6 +534,73 @@ export interface components {
              * @description Sodium (mg), whole number.
              */
             sodium_mg: number;
+        };
+        /** ProposedIngredient */
+        ProposedIngredient: {
+            /**
+             * Name
+             * @description As the source writes it, to show to the user.
+             */
+            name: string;
+            /**
+             * Canonical Name
+             * @description The generic name the model gave (singular, no preparation): the name to use when the ingredient has to be created.
+             */
+            canonical_name: string;
+            /**
+             * Quantity
+             * @description Amount as the source states it; null when it gives none.
+             */
+            quantity: number | null;
+            /** Unit */
+            unit: string | null;
+            /** Note */
+            note: string | null;
+            /** Group Name */
+            group_name: string | null;
+            /** Optional */
+            optional: boolean;
+            /** @description matched: in the catalog and converted to grams. unmatched: not in the catalog. unit_missing: in the catalog, but the amount cannot be converted to grams. */
+            status: components["schemas"]["LineStatus"];
+            /**
+             * Ingredient Id
+             * @description Catalog ingredient; null when unmatched.
+             */
+            ingredient_id: number | null;
+            /**
+             * Ingredient Name
+             * @description Catalog name of the matched ingredient.
+             */
+            ingredient_name: string | null;
+            /**
+             * Quantity G
+             * @description Grams, when matched. A line with no amount ('al gusto') is optional and gets a symbolic 1 g, whether or not it is matched, which does not count in nutrition.
+             */
+            quantity_g: number | null;
+            /**
+             * Issue
+             * @description Why the line is unmatched or unit_missing.
+             */
+            issue: string | null;
+            /** @description Only for unmatched lines, when the model suggested values. */
+            estimated_nutrition: components["schemas"]["EstimatedNutrition"] | null;
+        };
+        /** ProposedNote */
+        ProposedNote: {
+            type: components["schemas"]["NoteType"];
+            /** Related To */
+            related_to: string | null;
+            /** Content */
+            content: string;
+        };
+        /** ProposedStep */
+        ProposedStep: {
+            /** Instruction */
+            instruction: string;
+            /** Stage Label */
+            stage_label: string | null;
+            /** Condition Label */
+            condition_label: string | null;
         };
         /**
          * RecipeCategory
@@ -618,6 +812,13 @@ export interface components {
             total: components["schemas"]["NutritionValues"];
             per_serving: components["schemas"]["NutritionValues"];
         };
+        /** RecipeRef */
+        RecipeRef: {
+            /** Slug */
+            slug: string;
+            /** Title */
+            title: string;
+        };
         /**
          * RecipeRole
          * @enum {string}
@@ -732,6 +933,15 @@ export interface components {
             stage_label: string | null;
             /** Condition Label */
             condition_label: string | null;
+        };
+        /** TokenUsage */
+        TokenUsage: {
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Model Id */
+            model_id: string;
         };
         /** UnitConversionIn */
         UnitConversionIn: {
@@ -1112,6 +1322,51 @@ export interface operations {
             };
         };
     };
+    delete_ingredient_ingredients__ingredient_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ingredient_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No ingredient has this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Recipes still use the ingredient; they are listed in `recipes`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngredientInUse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     update_ingredient_ingredients__ingredient_id__patch: {
         parameters: {
             query?: never;
@@ -1158,6 +1413,58 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    ingest_recipe_ingest_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_ingest_recipe_ingest_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestProposal"];
+                };
+            };
+            /** @description An image or the text is too large. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Neither text nor images, too many images, or a file that is not an image. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bedrock failed, or the model did not return a valid recipe. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The model took too long to answer. */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

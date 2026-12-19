@@ -2,9 +2,14 @@ from sqlalchemy import exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Ingredient, UnitConversion
+from app.models import Ingredient, Recipe, RecipeIngredient, UnitConversion
 from app.repositories import ConflictError
-from app.schemas.ingredient import IngredientCreate, IngredientUpdate, UnitConversionIn
+from app.schemas.ingredient import (
+    IngredientCreate,
+    IngredientUpdate,
+    RecipeRef,
+    UnitConversionIn,
+)
 
 
 def _escape_like(value: str) -> str:
@@ -35,6 +40,13 @@ async def get_ingredient(session: AsyncSession, ingredient_id: int) -> Ingredien
         select(Ingredient)
         .where(Ingredient.id == ingredient_id)
         .execution_options(populate_existing=True)
+    )
+    return (await session.scalars(statement)).one_or_none()
+
+
+async def get_ingredient_by_name(session: AsyncSession, name: str) -> Ingredient | None:
+    statement = (
+        select(Ingredient).where(Ingredient.name == name).execution_options(populate_existing=True)
     )
     return (await session.scalars(statement)).one_or_none()
 
@@ -91,3 +103,41 @@ async def _commit(session: AsyncSession) -> None:
         # A concurrent request took the name between the check and the commit.
         await session.rollback()
         raise ConflictError("The ingredient conflicts with an existing one") from error
+
+
+async def all_ingredients(session: AsyncSession) -> list[Ingredient]:
+    """The whole catalog, with unit conversions (it is small: used to match ingested recipes)."""
+    return list((await session.scalars(select(Ingredient).order_by(Ingredient.name))).all())
+
+
+async def recipes_using(session: AsyncSession, ingredient_id: int) -> list[RecipeRef]:
+    """The recipes that list the ingredient, by title."""
+    statement = (
+        select(Recipe.slug, Recipe.title)
+        .where(
+            exists().where(
+                RecipeIngredient.recipe_id == Recipe.id,
+                RecipeIngredient.ingredient_id == ingredient_id,
+            )
+        )
+        .order_by(Recipe.title)
+    )
+    return [RecipeRef(slug=slug, title=title) for slug, title in await session.execute(statement)]
+
+
+async def delete_ingredient(session: AsyncSession, ingredient: Ingredient) -> list[RecipeRef]:
+    """Delete the ingredient (and its unit conversions) unless a recipe uses it.
+
+    Returns the recipes that use it, and deletes nothing, when there are any.
+    """
+    using = await recipes_using(session, ingredient.id)
+    if using:
+        return using
+    await session.delete(ingredient)
+    try:
+        await session.commit()
+    except IntegrityError:
+        # A recipe started using it between the check and the commit (the FK is RESTRICT).
+        await session.rollback()
+        return await recipes_using(session, ingredient.id)
+    return []

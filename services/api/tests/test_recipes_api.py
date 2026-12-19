@@ -364,6 +364,7 @@ async def test_openapi_documents_the_endpoints(client: httpx.AsyncClient) -> Non
     assert set(paths["/recipes/{slug}"]) == {"get", "patch", "delete"}
     assert set(paths["/recipes/nutrition-preview"]) == {"post"}
     assert set(paths["/ingredients"]) == {"get", "post"}
-    assert set(paths["/ingredients/{ingredient_id}"]) == {"patch"}
+    assert set(paths["/ingredients/{ingredient_id}"]) == {"patch", "delete"}
+    assert set(paths["/ingest"]) == {"post"}
     nutrition = schema["components"]["schemas"]["NutritionValues"]["properties"]
     assert nutrition["kcal"]["type"] == "number"
