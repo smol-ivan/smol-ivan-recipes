@@ -27,6 +27,8 @@
             # Docker CLI with the compose and buildx plugins. The daemon is not included: it
             # runs as a system service (on NixOS, virtualisation.docker.enable = true).
             docker-client
+            # AWS CLI v2, to check Bedrock model access and credentials (AWS_PROFILE).
+            awscli2
           ];
 
           # Python comes from Nix (pinned in flake.lock); uv only manages packages.
