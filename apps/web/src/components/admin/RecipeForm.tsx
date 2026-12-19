@@ -6,12 +6,16 @@ import {
   listAllIngredients,
   previewNutrition,
   searchIngredients,
+  suggestFreeSlug,
   updateRecipe,
 } from '../../lib/admin-api';
+import { dropProposal, takeProposal } from '../../lib/ingest-proposal';
 import { categoryLabels, noteTypeLabels, roleLabels, statusLabels } from '../../lib/labels';
 import { recipeCode } from '../../lib/recipe-code';
 import type {
+  EstimatedNutrition,
   Ingredient,
+  IngestProposal,
   RecipeCategory,
   RecipeDetail,
   RecipeNoteType,
@@ -26,8 +30,10 @@ import {
   emptyForm,
   emptyNote,
   emptyStep,
+  formFromProposal,
   formFromRecipe,
   ingredientLines,
+  MASS_AND_VOLUME_UNITS,
   recipeBody,
   SLUG_PATTERN,
   slugify,
@@ -64,6 +70,8 @@ interface IngredientDialog {
   unit?: string;
   /** The row that gets the ingredient once it is created. */
   rowKey?: string;
+  /** Nutrients the AI suggested for the new ingredient. */
+  estimate?: EstimatedNutrition | null;
 }
 
 /**
@@ -75,6 +83,9 @@ export default function RecipeForm() {
   const [saved, setSaved] = useState<RecipeDetail | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [slugTouched, setSlugTouched] = useState(false);
+  /** The AI proposal being reviewed; null for a recipe that is typed or already saved. */
+  const [proposal, setProposal] = useState<IngestProposal | null>(null);
+  const [slugSuggestion, setSlugSuggestion] = useState<string | null>(null);
 
   const [catalog, setCatalog] = useState<Map<number, Ingredient>>(new Map());
   const [catalogVersion, setCatalogVersion] = useState(0);
@@ -107,8 +118,18 @@ export default function RecipeForm() {
       // The catalogue only feeds suggestions; the search still works without it.
       .catch(() => undefined);
 
-    const slug = new URLSearchParams(window.location.search).get('slug');
+    const query = new URLSearchParams(window.location.search);
+    const slug = query.get('slug');
     if (!slug) {
+      // /admin/editar?ingesta=1 opens the proposal of /admin/ingesta, which is not saved yet.
+      const stashed = query.has('ingesta') ? takeProposal() : null;
+      if (stashed) {
+        setProposal(stashed);
+        setForm(formFromProposal(stashed));
+        setSlugTouched(true);
+        setShowRowChecks(true);
+        document.title = `${stashed.title} · Propuesta · Admin · Recetario`;
+      }
       setPhase({ kind: 'ready' });
       return;
     }
@@ -234,6 +255,23 @@ export default function RecipeForm() {
     setIngredientDialog(null);
   }
 
+  function ingredientDeleted(ingredient: Ingredient) {
+    setCatalog((current) => {
+      const next = new Map(current);
+      next.delete(ingredient.id);
+      return next;
+    });
+    setCatalogVersion((v) => v + 1);
+    // A line that used it keeps the name as text and asks for an ingredient again.
+    setForm((current) => ({
+      ...current,
+      ingredients: current.ingredients.map((row) =>
+        row.ingredientId === ingredient.id ? { ...row, ingredientId: null, grams: '' } : row,
+      ),
+    }));
+    setIngredientDialog(null);
+  }
+
   const categories = useMemo(
     () => [...new Set([...catalog.values()].map((i) => i.category))].sort(),
     [catalog],
@@ -246,6 +284,7 @@ export default function RecipeForm() {
     setNotice(null);
     setSaveErrors([]);
     setSlugError(null);
+    setSlugSuggestion(null);
     if (Object.keys(rowChecks).length > 0) {
       setShowRowChecks(true);
       setSaveErrors(['Revisa los ingredientes marcados.']);
@@ -258,6 +297,8 @@ export default function RecipeForm() {
       const result = saved ? await updateRecipe(saved.slug, body) : await createRecipe(body);
       const created = saved === null;
       loadRecipe(result);
+      setProposal(null);
+      dropProposal();
       window.history.replaceState(
         null,
         '',
@@ -272,6 +313,9 @@ export default function RecipeForm() {
       if (error instanceof AdminApiError && error.status === 409) {
         setSlugError('Ya existe una receta con ese slug.');
         setSaveErrors(['Ya existe una receta con ese slug.']);
+        suggestFreeSlug(body.slug)
+          .then(setSlugSuggestion)
+          .catch(() => undefined);
       } else {
         const problems = unitProblemsByRow(error, keys);
         setUnitProblems(problems);
@@ -339,6 +383,8 @@ export default function RecipeForm() {
         </div>
       </header>
 
+      {proposal && <ProposalBanner proposal={proposal} />}
+
       <div class="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <div class="flex flex-col gap-10">
           {/* --- General ------------------------------------------------------------------- */}
@@ -367,6 +413,7 @@ export default function RecipeForm() {
                   onInput={(e) => {
                     setSlugTouched(true);
                     setSlugError(null);
+                    setSlugSuggestion(null);
                     setMeta({ slug: e.currentTarget.value });
                   }}
                   required
@@ -374,6 +421,21 @@ export default function RecipeForm() {
                   maxLength={200}
                   aria-invalid={slugError !== null || undefined}
                 />
+                {slugError && slugSuggestion && (
+                  <button
+                    type="button"
+                    class="self-start font-mono text-label-sm uppercase tracking-wider text-primary hover:underline"
+                    onClick={(event) => {
+                      // The button sits inside the label: do not let the click reach the input.
+                      event.preventDefault();
+                      setMeta({ slug: slugSuggestion });
+                      setSlugError(null);
+                      setSlugSuggestion(null);
+                    }}
+                  >
+                    Usar «{slugSuggestion}»
+                  </button>
+                )}
               </Field>
             </div>
             <Field label="Descripción">
@@ -507,9 +569,19 @@ export default function RecipeForm() {
               catalog={catalog}
               computedGrams={computedGrams}
               problems={problems}
-              onCreateIngredient={(rowKey, name) =>
-                setIngredientDialog({ ingredient: null, name, rowKey })
-              }
+              onCreateIngredient={(rowKey, name) => {
+                const row = form.ingredients.find((r) => r.key === rowKey);
+                const unit = row?.unit.trim();
+                setIngredientDialog({
+                  ingredient: null,
+                  name,
+                  rowKey,
+                  estimate: row?.ingest?.estimate ?? null,
+                  // A unit like "diente" needs a conversion; g, kg, ml and l do not.
+                  unit:
+                    unit && !MASS_AND_VOLUME_UNITS.includes(unit.toLowerCase()) ? unit : undefined,
+                });
+              }}
               onEditIngredient={openIngredientEditor}
             />
           </section>
@@ -709,8 +781,10 @@ export default function RecipeForm() {
         ingredient={ingredientDialog?.ingredient ?? null}
         initialName={ingredientDialog?.name}
         initialUnit={ingredientDialog?.unit}
+        estimate={ingredientDialog?.estimate}
         categories={categories}
         onSaved={ingredientSaved}
+        onDeleted={ingredientDeleted}
         onClose={() => setIngredientDialog(null)}
       />
     </form>
@@ -763,4 +837,33 @@ function unitProblemsByRow(error: unknown, lineKeys: string[]): Record<string, R
     };
   }
   return problems;
+}
+
+/** What the AI proposed, what is still unsaved and what to check. */
+function ProposalBanner({ proposal }: { proposal: IngestProposal }) {
+  const { input_tokens: input, output_tokens: output } = proposal.usage;
+  return (
+    <aside
+      class="flex flex-col gap-2 rounded border border-amber-500 bg-amber-500/5 p-4"
+      aria-label="Propuesta de la IA"
+    >
+      <p class="font-mono text-label-md font-bold uppercase tracking-wider text-on-surface">
+        <Icon name="auto_awesome" class="text-amber-600" /> Propuesta de la IA — sin guardar
+      </p>
+      <p class="text-body-sm text-on-surface-variant">
+        Revisa todo antes de guardar: la IA puede equivocarse. Se guardará como borrador. Las líneas
+        resaltadas necesitan un ingrediente del catálogo o una conversión a gramos.
+      </p>
+      {proposal.warnings.length > 0 && (
+        <ul class="list-disc pl-5 text-body-sm text-on-surface">
+          {proposal.warnings.map((warning) => (
+            <li key={warning}>{warning}</li>
+          ))}
+        </ul>
+      )}
+      <p class="font-mono text-label-sm text-outline">
+        {input} tokens de entrada · {output} de salida · modelo {proposal.usage.model_id}
+      </p>
+    </aside>
+  );
 }
