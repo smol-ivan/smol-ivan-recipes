@@ -1,17 +1,25 @@
 import asyncio
 import logging
-from typing import TYPE_CHECKING, Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any, NoReturn
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings, get_settings
 from app.db import SessionDep
+from app.ingest.attempts import AttemptRecorder
 from app.ingest.bedrock import IngestError, extract_recipe, get_bedrock_client
 from app.ingest.images import ImageRejected, PreparedImage, prepare_image
 from app.ingest.matching import Catalog, match_line
 from app.repositories import ingredients as ingredients_repo
 from app.repositories import recipes as recipes_repo
-from app.schemas.ingest import IngestProposal, LineStatus, ProposedNote, ProposedStep
+from app.schemas.ingest import (
+    IngestErrorResponse,
+    IngestProposal,
+    LineStatus,
+    ProposedNote,
+    ProposedStep,
+)
 from app.slugs import slugify
 
 if TYPE_CHECKING:
@@ -24,14 +32,22 @@ router = APIRouter(tags=["ingest"])
 _MAX_URL_LENGTH = 500
 
 _ERRORS: dict[int | str, dict[str, Any]] = {
-    status.HTTP_413_CONTENT_TOO_LARGE: {"description": "An image or the text is too large."},
+    status.HTTP_413_CONTENT_TOO_LARGE: {
+        "model": IngestErrorResponse,
+        "description": "An image or the text is too large.",
+    },
     status.HTTP_422_UNPROCESSABLE_CONTENT: {
-        "description": "Neither text nor images, too many images, or a file that is not an image."
+        "model": IngestErrorResponse,
+        "description": "Neither text nor images, too many images, or a file that is not an image.",
     },
     status.HTTP_502_BAD_GATEWAY: {
-        "description": "Bedrock failed, or the model did not return a valid recipe."
+        "model": IngestErrorResponse,
+        "description": "Bedrock failed, or the model did not return a valid recipe.",
     },
-    status.HTTP_504_GATEWAY_TIMEOUT: {"description": "The model took too long to answer."},
+    status.HTTP_504_GATEWAY_TIMEOUT: {
+        "model": IngestErrorResponse,
+        "description": "The model took too long to answer.",
+    },
 }
 
 
@@ -72,47 +88,56 @@ async def ingest_recipe(
     ``unit_missing``); nutrients suggested for unmatched ones are estimates by the model. The
     text and the images are treated as untrusted content.
     """
+    recorder = AttemptRecorder(settings.bedrock_model_id)
     text = _blank_to_none(text)
     source_url = _blank_to_none(source_url)
     uploads = [upload for upload in images or [] if upload.filename or upload.size]
+    recorder.input_received(text=text, image_count=len(uploads))
 
     if source_url is not None and (
         len(source_url) > _MAX_URL_LENGTH or not source_url.startswith(("http://", "https://"))
     ):
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, detail="source_url must be an http(s) URL"
-        )
+        await _reject(
+            session, recorder, status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "source_url must be an http(s) URL",
+        )  # fmt: skip
     if text is None and not uploads:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Send some text or at least one image"
-        )
+        await _reject(
+            session, recorder, status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Send some text or at least one image",
+        )  # fmt: skip
     if text is not None and len(text) > settings.ingest_max_text_chars:
-        raise HTTPException(
-            status.HTTP_413_CONTENT_TOO_LARGE,
-            detail=f"The text is longer than {settings.ingest_max_text_chars} characters",
-        )
+        await _reject(
+            session, recorder, status.HTTP_413_CONTENT_TOO_LARGE,
+            f"The text is longer than {settings.ingest_max_text_chars} characters",
+        )  # fmt: skip
     if len(uploads) > settings.ingest_max_images:
-        raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail=f"At most {settings.ingest_max_images} images",
-        )
+        await _reject(
+            session, recorder, status.HTTP_422_UNPROCESSABLE_CONTENT,
+            f"At most {settings.ingest_max_images} images",
+        )  # fmt: skip
 
-    prepared = await _prepare_images(uploads, settings)
+    prepared = await _prepare_images(uploads, settings, session, recorder)
 
     try:
         extraction = await asyncio.wait_for(
             extract_recipe(client, settings, text=text, images=prepared),
             timeout=settings.ingest_timeout_s + 5,
         )
-    except TimeoutError as error:
-        raise HTTPException(
-            status.HTTP_504_GATEWAY_TIMEOUT, detail="The model took too long to answer"
-        ) from error
+    except TimeoutError:
+        recorder.failed("timeout", "The model took too long to answer")
+        await recorder.save(session)
+        raise HTTPException(status.HTTP_504_GATEWAY_TIMEOUT, detail=recorder.error_body()) from None
     except IngestError as error:
+        recorder.model_failed(error)
+        await recorder.save(session)
         raise HTTPException(
             status.HTTP_504_GATEWAY_TIMEOUT if error.timeout else status.HTTP_502_BAD_GATEWAY,
-            detail=str(error),
+            detail=recorder.error_body(),
         ) from error
+
+    recorder.succeeded(extraction)
+    await recorder.save(session)
 
     draft = extraction.draft
     catalog = Catalog(await ingredients_repo.all_ingredients(session))
@@ -138,24 +163,37 @@ async def ingest_recipe(
         tags=draft.tags,
         warnings=warnings,
         usage=extraction.usage,
+        attempt_id=recorder.attempt_id,
     )
 
 
-async def _prepare_images(uploads: list[UploadFile], settings: Settings) -> list[PreparedImage]:
+async def _reject(
+    session: AsyncSession, recorder: AttemptRecorder, code: int, message: str
+) -> NoReturn:
+    """Record a request that never reached the model, and answer with the attempt id."""
+    recorder.failed("bad_input", message)
+    await recorder.save(session)
+    raise HTTPException(code, detail=recorder.error_body())
+
+
+async def _prepare_images(
+    uploads: list[UploadFile],
+    settings: Settings,
+    session: AsyncSession,
+    recorder: AttemptRecorder,
+) -> list[PreparedImage]:
     prepared: list[PreparedImage] = []
     for upload in uploads:
         name = upload.filename or "image"
         # Read one byte past the limit: enough to know it is too large without loading it all.
         raw = await upload.read(settings.ingest_max_image_bytes + 1)
         try:
-            prepared.append(
-                await asyncio.to_thread(
-                    prepare_image,
-                    raw,
-                    name=name,
-                    max_bytes=settings.ingest_max_image_bytes,
-                    max_side=settings.ingest_image_max_side,
-                )
+            image = await asyncio.to_thread(
+                prepare_image,
+                raw,
+                name=name,
+                max_bytes=settings.ingest_max_image_bytes,
+                max_side=settings.ingest_image_max_side,
             )
         except ImageRejected as error:
             code = (
@@ -163,7 +201,9 @@ async def _prepare_images(uploads: list[UploadFile], settings: Settings) -> list
                 if error.too_large
                 else status.HTTP_422_UNPROCESSABLE_CONTENT
             )
-            raise HTTPException(code, detail=str(error)) from error
+            await _reject(session, recorder, code, str(error))
+        prepared.append(image)
+        recorder.images.append(image.summary())
     return prepared
 
 

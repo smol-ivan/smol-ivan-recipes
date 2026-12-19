@@ -283,7 +283,7 @@ async def test_image_too_large(
         "/ingest", files=[("images", ("big.png", png((300, 300)) + b"0" * 2000, "image/png"))]
     )
     assert response.status_code == 413
-    assert "big.png" in response.json()["detail"]
+    assert "big.png" in response.json()["detail"]["message"]
     assert bedrock.calls == []
 
 
@@ -309,7 +309,7 @@ async def test_invalid_model_response(client: httpx.AsyncClient, bedrock: FakeBe
         bedrock.response = tool_response(bad)
         response = await client.post("/ingest", data={"text": "x"})
         assert response.status_code == 502, bad
-        assert "not valid" in response.json()["detail"]
+        assert "not valid" in response.json()["detail"]["message"]
 
 
 async def test_model_answers_without_the_tool(
@@ -329,7 +329,7 @@ async def test_output_cut_by_max_tokens(client: httpx.AsyncClient, bedrock: Fake
     bedrock.response = tool_response({"title": "cut"}, stop="max_tokens")
     response = await client.post("/ingest", data={"text": "x"})
     assert response.status_code == 502
-    assert "too long" in response.json()["detail"]
+    assert "token limit" in response.json()["detail"]["message"]
 
 
 async def test_bedrock_error_hides_the_details(

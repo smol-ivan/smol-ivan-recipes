@@ -187,6 +187,19 @@ class TokenUsage(BaseModel):
     model_id: str
 
 
+class IngestErrorDetail(BaseModel):
+    message: str
+    # max_tokens, invalid_response, no_tool_use, bedrock_error, timeout or bad_input.
+    reason: str
+    attempt_id: str
+
+
+class IngestErrorResponse(BaseModel):
+    """The body of an error of ``POST /ingest``: the attempt can be looked up with its id."""
+
+    detail: IngestErrorDetail
+
+
 class IngestProposal(BaseModel):
     """A recipe to review. Nothing is saved: the client opens it in the editor."""
 
@@ -205,6 +218,7 @@ class IngestProposal(BaseModel):
     tags: list[str]
     warnings: list[str]
     usage: TokenUsage
+    attempt_id: str = Field(description="Id of the ingest attempt that produced this proposal.")
 
 
 def to_decimal(value: float) -> Decimal:
