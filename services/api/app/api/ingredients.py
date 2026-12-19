@@ -1,11 +1,17 @@
 from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, Response, status
+from fastapi.responses import JSONResponse
 
 from app.db import SessionDep
 from app.repositories import ConflictError
 from app.repositories import ingredients as repo
-from app.schemas.ingredient import IngredientCreate, IngredientRead, IngredientUpdate
+from app.schemas.ingredient import (
+    IngredientCreate,
+    IngredientInUse,
+    IngredientRead,
+    IngredientUpdate,
+)
 
 router = APIRouter(prefix="/ingredients", tags=["ingredients"])
 
@@ -62,3 +68,27 @@ async def update_ingredient(
     except ConflictError as error:
         raise HTTPException(status.HTTP_409_CONFLICT, detail=str(error)) from error
     return IngredientRead.model_validate(ingredient)
+
+
+@router.delete(
+    "/{ingredient_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        **_NOT_FOUND,
+        status.HTTP_409_CONFLICT: {
+            "model": IngredientInUse,
+            "description": "Recipes still use the ingredient; they are listed in `recipes`.",
+        },
+    },
+)
+async def delete_ingredient(ingredient_id: int, session: SessionDep) -> Response:
+    """Delete an ingredient that no recipe uses. If some do, nothing is deleted and the
+    response is 409 with those recipes."""
+    ingredient = await repo.get_ingredient(session, ingredient_id)
+    if ingredient is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, detail="Ingredient not found")
+    using = await repo.delete_ingredient(session, ingredient)
+    if using:
+        body = IngredientInUse(detail=f"{len(using)} recipe(s) use this ingredient", recipes=using)
+        return JSONResponse(body.model_dump(), status_code=status.HTTP_409_CONFLICT)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

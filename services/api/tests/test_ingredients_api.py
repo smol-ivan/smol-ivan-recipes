@@ -181,3 +181,38 @@ async def test_patch_unknown_ingredient_is_404(client: httpx.AsyncClient) -> Non
     response = await client.patch("/ingredients/999999", json={"kcal": 1})
 
     assert response.status_code == 404
+
+
+async def test_delete_unused_ingredient(client: httpx.AsyncClient) -> None:
+    created = await _create(client, SOY_SAUCE)
+    response = await client.delete(f"/ingredients/{created['id']}")
+    assert response.status_code == 204
+    assert (await client.get("/ingredients", params={"q": "soya"})).json() == []
+    assert (await client.delete(f"/ingredients/{created['id']}")).status_code == 404
+
+
+async def test_delete_ingredient_in_use_is_refused_with_the_recipes(
+    client: httpx.AsyncClient, ingredient_ids: dict[str, int]
+) -> None:
+    for slug, title in (("b-receta", "B receta"), ("a-receta", "A receta")):
+        recipe = {
+            "slug": slug,
+            "title": title,
+            "category": "comida",
+            "servings": 1,
+            "ingredients": [{"ingredient_id": ingredient_ids["ajo"], "quantity_g": 5}],
+        }
+        assert (await client.post("/recipes", json=recipe)).status_code == 201
+
+    response = await client.delete(f"/ingredients/{ingredient_ids['ajo']}")
+
+    assert response.status_code == 409
+    body = response.json()
+    assert body["recipes"] == [
+        {"slug": "a-receta", "title": "A receta"},
+        {"slug": "b-receta", "title": "B receta"},
+    ]
+    assert "2 recipe(s)" in body["detail"]
+    # Still there, and the unused ones can go.
+    assert (await client.get("/ingredients", params={"q": "ajo"})).json() != []
+    assert (await client.delete(f"/ingredients/{ingredient_ids['salmón']}")).status_code == 204

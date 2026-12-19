@@ -119,3 +119,15 @@ class IngredientRead(_Nutrients):
     source: IngredientSource
     source_id: str | None
     unit_conversions: list[UnitConversionRead]
+
+
+class RecipeRef(BaseModel):
+    slug: str
+    title: str
+
+
+class IngredientInUse(BaseModel):
+    """Response of ``DELETE /ingredients/{id}`` when recipes still use the ingredient."""
+
+    detail: str
+    recipes: list[RecipeRef]
