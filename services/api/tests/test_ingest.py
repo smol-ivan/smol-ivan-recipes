@@ -21,7 +21,8 @@ DRAFT: dict[str, Any] = {
     "prep_min": 10,
     "cook_min": 15,
     "ingredients": [
-        {"name": "lomos de salmón", "canonical_name": "salmón", "quantity": 400, "unit": "g"},
+        {"name": "lomos de salmón", "canonical_name": "salmón", "search_name_en": "salmon",
+         "quantity": 400, "unit": "g"},
         {"name": "dientes de ajo picados", "canonical_name": "ajo", "quantity": 2,
          "unit": "diente"},
         {"name": "Ajo morado", "canonical_name": "ajo morado", "quantity": 1, "unit": "pizca"},
@@ -116,6 +117,9 @@ async def test_proposal_matches_the_catalog_and_saves_nothing(
     assert salmon["ingredient_id"] == catalog["salmón"]
     assert salmon["quantity_g"] == 400
     assert salmon["canonical_name"] == "salmón"
+    assert salmon["search_name_en"] == "salmon"
+    # Optional for the model: a line without it comes back as null.
+    assert lines["dientes de ajo picados"]["search_name_en"] is None
     ajo = lines["dientes de ajo picados"]
     assert (ajo["status"], ajo["ingredient_id"], ajo["quantity_g"]) == (
         "matched",

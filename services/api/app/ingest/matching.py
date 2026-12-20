@@ -79,6 +79,7 @@ def match_line(catalog: Catalog, line: DraftIngredient) -> ProposedIngredient:
     base = {
         "name": line.name,
         "canonical_name": line.canonical_name,
+        "search_name_en": line.search_name_en,
         "quantity": quantity,
         "unit": unit,
         "note": line.note,

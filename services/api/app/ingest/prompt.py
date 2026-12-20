@@ -5,7 +5,7 @@ TOOL_NAME = "submit_recipe"
 # Bump it every time the system prompt, the user prompt or the tool schema (``RecipeDraft``)
 # changes: every ingest attempt records it, so a bad answer can be tied to the prompt that
 # produced it. ``tests/test_prompt_version.py`` fails until the version is bumped.
-PROMPT_VERSION = 1
+PROMPT_VERSION = 2
 
 SYSTEM_PROMPT = """\
 You extract one cooking recipe from content a user pasted or captured: text copied from a \
@@ -30,6 +30,9 @@ in `note`). One line per ingredient.
 without preparation or quantity words: "lomos de salmón" → "salmón", "dientes de ajo picados" \
 → "ajo", "cebollas moradas" → "cebolla morada". It is used to look the ingredient up in a \
 catalog.
+- Ingredient `search_name_en` is the same generic ingredient in English, singular and lowercase, \
+without preparation, as a food-composition database such as USDA would name it: "jitomate" → \
+"tomato", "pechuga de pollo" → "chicken breast", "tortilla de maíz" → "corn tortilla".
 - "Al gusto", "c/n" or any ingredient without a stated amount: leave `quantity` and `unit` null.
 - Convert amounts to a number and a unit: "1/2 taza" → quantity 0.5, unit "taza". Use \
 singular, lowercase units: g, kg, ml, l, cucharada, cucharadita, taza, pizca, diente, pieza.
