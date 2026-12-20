@@ -19,6 +19,7 @@ import type {
   RecipeDetail,
   RecipeSummary,
   RecipeUpdate,
+  UsdaFood,
   ValidationError,
 } from '../types/recipe';
 
@@ -256,6 +257,30 @@ export async function listAllIngredients(): Promise<Ingredient[]> {
     ingredients.push(...page);
     if (page.length < 500) return ingredients;
   }
+}
+
+/** Ingredients whose nutrients come from any of ``sources`` (the ones to review: ai, manual). */
+export async function listIngredientsBySource(sources: string[]): Promise<Ingredient[]> {
+  const ingredients: Ingredient[] = [];
+  for (let offset = 0; ; offset += 500) {
+    const params = new URLSearchParams({ limit: '500', offset: String(offset) });
+    for (const source of sources) params.append('source', source);
+    const page = await request<Ingredient[]>('GET', `/ingredients?${params}`);
+    ingredients.push(...page);
+    if (page.length < 500) return ingredients;
+  }
+}
+
+/** Generic foods of USDA FoodData Central (in English) with their nutrients per 100 g. */
+export async function searchUsda(q: string): Promise<UsdaFood[]> {
+  const params = new URLSearchParams({ q });
+  const response = await request<{ foods: UsdaFood[] }>(
+    'GET',
+    `/nutrition-sources/usda/search?${params}`,
+    undefined,
+    { timeoutMs: 20_000 },
+  );
+  return response.foods;
 }
 
 export function createIngredient(body: IngredientCreate): Promise<Ingredient> {

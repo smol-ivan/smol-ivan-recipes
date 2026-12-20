@@ -72,6 +72,8 @@ interface IngredientDialog {
   rowKey?: string;
   /** Nutrients the AI suggested for the new ingredient. */
   estimate?: EstimatedNutrition | null;
+  /** The AI's English name for the ingredient, to prefill the USDA search. */
+  searchName?: string | null;
 }
 
 /**
@@ -577,6 +579,7 @@ export default function RecipeForm() {
                   name,
                   rowKey,
                   estimate: row?.ingest?.estimate ?? null,
+                  searchName: row?.ingest?.searchName ?? null,
                   // A unit like "diente" needs a conversion; g, kg, ml and l do not.
                   unit:
                     unit && !MASS_AND_VOLUME_UNITS.includes(unit.toLowerCase()) ? unit : undefined,
@@ -782,6 +785,7 @@ export default function RecipeForm() {
         initialName={ingredientDialog?.name}
         initialUnit={ingredientDialog?.unit}
         estimate={ingredientDialog?.estimate}
+        searchName={ingredientDialog?.searchName}
         categories={categories}
         onSaved={ingredientSaved}
         onDeleted={ingredientDeleted}

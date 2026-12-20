@@ -30,6 +30,7 @@ export type NutritionPreview = Schemas['NutritionPreview'];
 export type Ingredient = Schemas['IngredientRead'];
 export type IngredientCreate = Schemas['IngredientCreate'];
 export type IngredientUpdate = Schemas['IngredientUpdate'];
+export type IngredientSource = Schemas['IngredientSource'];
 export type UnitConversionIn = Schemas['UnitConversionIn'];
 export type ValidationError = Schemas['ValidationError'];
 
@@ -42,3 +43,6 @@ export type IngestAttemptSummary = Schemas['IngestAttemptSummary'];
 export type IngestAttemptDetail = Schemas['IngestAttemptDetail'];
 export type IngestStatus = Schemas['IngestStatus'];
 export type IngredientInUse = Schemas['IngredientInUse'];
+
+// USDA FoodData Central, through the API's proxy.
+export type UsdaFood = Schemas['UsdaFood'];

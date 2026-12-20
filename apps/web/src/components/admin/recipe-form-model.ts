@@ -39,6 +39,8 @@ export interface IngestInfo {
   issue: string | null;
   /** The generic name the AI gave ("salmón" for "lomos de salmón"): what to create. */
   canonicalName: string;
+  /** The same ingredient in English, to prefill the USDA search. */
+  searchName: string | null;
   /** Nutrients per 100 g the model suggested for an ingredient that is not in the catalogue. */
   estimate: EstimatedNutrition | null;
 }
@@ -227,6 +229,7 @@ export function formFromProposal(proposal: IngestProposal): FormState {
                   status: line.status,
                   issue: line.issue,
                   canonicalName: line.canonical_name,
+                  searchName: line.search_name_en,
                   estimate: line.estimated_nutrition,
                 },
         }))
