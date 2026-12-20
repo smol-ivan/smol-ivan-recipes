@@ -172,6 +172,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/ingest/attempts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Attempts
+         * @description The ingest attempts, newest first.
+         */
+        get: operations["list_attempts_ingest_attempts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ingest/attempts/{attempt_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Attempt
+         * @description Everything recorded about one attempt, with the model's raw answer.
+         */
+        get: operations["get_attempt_ingest_attempts__attempt_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -240,6 +280,102 @@ export interface components {
              */
             database: "ok" | "unavailable";
         };
+        /** IngestAttemptDetail */
+        IngestAttemptDetail: {
+            /** Attempt Id */
+            attempt_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            status: components["schemas"]["IngestStatus"];
+            /** Error Reason */
+            error_reason: string | null;
+            /** Model Id */
+            model_id: string;
+            /** Input Tokens */
+            input_tokens: number | null;
+            /** Output Tokens */
+            output_tokens: number | null;
+            /**
+             * Estimated Cost Usd
+             * @description Approximate: computed with the current price table; null for unknown models.
+             */
+            estimated_cost_usd: number | null;
+            /** Duration Ms */
+            duration_ms: number;
+            /** Prompt Version */
+            prompt_version: number;
+            /** Stop Reason */
+            stop_reason: string | null;
+            /**
+             * Retry Attempts
+             * @description Retries made by boto3 itself (network).
+             */
+            retry_attempts: number | null;
+            /**
+             * Input Summary
+             * @description Text length and, per image, bytes and size before and after shrinking.
+             */
+            input_summary: {
+                [key: string]: unknown;
+            };
+            /** Error Message */
+            error_message: string | null;
+            /**
+             * Error Detail
+             * @description The exact validation errors, if any.
+             */
+            error_detail: unknown[] | null;
+            /**
+             * Raw Response
+             * @description The model's tool use as JSON, or its text if it did not call the tool.
+             */
+            raw_response: string | null;
+        };
+        /** IngestAttemptSummary */
+        IngestAttemptSummary: {
+            /** Attempt Id */
+            attempt_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            status: components["schemas"]["IngestStatus"];
+            /** Error Reason */
+            error_reason: string | null;
+            /** Model Id */
+            model_id: string;
+            /** Input Tokens */
+            input_tokens: number | null;
+            /** Output Tokens */
+            output_tokens: number | null;
+            /**
+             * Estimated Cost Usd
+             * @description Approximate: computed with the current price table; null for unknown models.
+             */
+            estimated_cost_usd: number | null;
+            /** Duration Ms */
+            duration_ms: number;
+        };
+        /** IngestErrorDetail */
+        IngestErrorDetail: {
+            /** Message */
+            message: string;
+            /** Reason */
+            reason: string;
+            /** Attempt Id */
+            attempt_id: string;
+        };
+        /**
+         * IngestErrorResponse
+         * @description The body of an error of ``POST /ingest``: the attempt can be looked up with its id.
+         */
+        IngestErrorResponse: {
+            detail: components["schemas"]["IngestErrorDetail"];
+        };
         /**
          * IngestProposal
          * @description A recipe to review. Nothing is saved: the client opens it in the editor.
@@ -275,7 +411,17 @@ export interface components {
             /** Warnings */
             warnings: string[];
             usage: components["schemas"]["TokenUsage"];
+            /**
+             * Attempt Id
+             * @description Id of the ingest attempt that produced this proposal.
+             */
+            attempt_id: string;
         };
+        /**
+         * IngestStatus
+         * @enum {string}
+         */
+        IngestStatus: "ok" | "invalid_response" | "bedrock_error" | "timeout" | "bad_input";
         /**
          * IngredientCreate
          * @example {
@@ -1443,28 +1589,106 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["IngestErrorResponse"];
+                };
             };
             /** @description Neither text nor images, too many images, or a file that is not an image. */
             422: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["IngestErrorResponse"];
+                };
             };
             /** @description Bedrock failed, or the model did not return a valid recipe. */
             502: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["IngestErrorResponse"];
+                };
             };
             /** @description The model took too long to answer. */
             504: {
                 headers: {
                     [name: string]: unknown;
                 };
+                content: {
+                    "application/json": components["schemas"]["IngestErrorResponse"];
+                };
+            };
+        };
+    };
+    list_attempts_ingest_attempts_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestAttemptSummary"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_attempt_ingest_attempts__attempt_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                attempt_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestAttemptDetail"];
+                };
+            };
+            /** @description No such attempt (or it was pruned). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };

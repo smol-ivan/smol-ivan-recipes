@@ -48,3 +48,11 @@ def check_in(column: str, values: type[StrEnum]) -> str:
     """SQL for a CHECK constraint that limits ``column`` to the values of ``values``."""
     allowed = ", ".join(f"'{value}'" for value in values)
     return f"{column} IN ({allowed})"
+
+
+class IngestStatus(StrEnum):
+    OK = "ok"
+    INVALID_RESPONSE = "invalid_response"
+    BEDROCK_ERROR = "bedrock_error"
+    TIMEOUT = "timeout"
+    BAD_INPUT = "bad_input"

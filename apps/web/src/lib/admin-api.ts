@@ -7,6 +7,8 @@
 import { PUBLIC_API_URL } from 'astro:env/client';
 import type {
   Ingredient,
+  IngestAttemptDetail,
+  IngestAttemptSummary,
   IngestProposal,
   IngredientCreate,
   IngredientInUse,
@@ -43,6 +45,16 @@ export class AdminApiError extends Error {
     this.name = 'AdminApiError';
   }
 
+  /** Id of the ingest attempt, when the error comes from POST /ingest. */
+  get attemptId(): string | undefined {
+    return ingestDetail(this.body)?.attempt_id;
+  }
+
+  /** Why the ingestion failed (max_tokens, invalid_response, timeout...). */
+  get reason(): string | undefined {
+    return ingestDetail(this.body)?.reason;
+  }
+
   /** Ingredient lines whose unit has no conversion to grams. */
   get unitProblems(): UnitProblem[] {
     return this.details.filter(isUnitError).map((detail) => {
@@ -55,6 +67,19 @@ export class AdminApiError extends Error {
       };
     });
   }
+}
+
+interface IngestErrorDetail {
+  message: string;
+  reason: string;
+  attempt_id: string;
+}
+
+/** The `detail` object that POST /ingest errors carry; undefined for any other error. */
+function ingestDetail(body: unknown): IngestErrorDetail | undefined {
+  const detail = (body as { detail?: unknown } | null)?.detail;
+  const isObject = typeof detail === 'object' && detail !== null && !Array.isArray(detail);
+  return isObject && 'attempt_id' in detail ? (detail as IngestErrorDetail) : undefined;
 }
 
 interface UnitErrorContext {
@@ -132,7 +157,10 @@ function errorFrom(method: string, status: number, data: unknown): AdminApiError
       data,
     );
   }
-  const text = typeof detail === 'string' ? detail : `${method} respondió ${status}`;
+  const text =
+    typeof detail === 'string'
+      ? detail
+      : (ingestDetail(data)?.message ?? `${method} respondió ${status}`);
   return new AdminApiError(text, status, [], undefined, data);
 }
 
@@ -275,4 +303,13 @@ export function ingestRecipe(input: {
   for (const image of input.images) form.append('images', image);
   // The API gives the model about a minute; leave a margin for shrinking the images.
   return request('POST', '/ingest', form, { timeoutMs: 90_000 });
+}
+
+/** The latest ingest attempts, newest first. */
+export function listIngestAttempts(limit = 100): Promise<IngestAttemptSummary[]> {
+  return request('GET', `/ingest/attempts?limit=${limit}`);
+}
+
+export function getIngestAttempt(attemptId: string): Promise<IngestAttemptDetail> {
+  return request('GET', `/ingest/attempts/${encodeURIComponent(attemptId)}`);
 }

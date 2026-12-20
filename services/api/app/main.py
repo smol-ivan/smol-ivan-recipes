@@ -8,11 +8,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api import health, ingest, ingredients, recipes
 from app.config import Settings, get_settings
 from app.db import create_engine, create_sessionmaker
+from app.ingest.attempts import configure_event_logging
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     logging.basicConfig(level=settings.log_level.upper())
+    configure_event_logging()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:

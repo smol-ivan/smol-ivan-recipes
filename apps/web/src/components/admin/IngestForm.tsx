@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { AdminApiError, ingestRecipe } from '../../lib/admin-api';
+import { detailHref, failureReason } from '../../lib/ingest-attempts';
 import { stashProposal } from '../../lib/ingest-proposal';
 import { buttonClass, Field, Icon, inputClass, labelClass, messageOf, textareaClass } from './ui';
 
@@ -27,7 +28,7 @@ export default function IngestForm() {
   const [images, setImages] = useState<Picked[]>([]);
   const [dragging, setDragging] = useState(false);
   const [processing, setProcessing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<IngestFailure | null>(null);
   const [imageErrors, setImageErrors] = useState<string[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
   const imagesRef = useRef<Picked[]>([]);
@@ -244,9 +245,17 @@ export default function IngestForm() {
             </p>
           )}
           {error && (
-            <p role="alert" class="whitespace-pre-line text-error">
-              {error}
-            </p>
+            <div role="alert" class="flex flex-col gap-1 text-error">
+              <p class="whitespace-pre-line">{error.message}</p>
+              {error.attemptId && (
+                <p class="font-mono text-label-sm">
+                  Intento <span class="font-bold">{error.attemptId}</span> ·{' '}
+                  <a class="underline" href={detailHref(error.attemptId)}>
+                    Ver detalle
+                  </a>
+                </p>
+              )}
+            </div>
           )}
         </div>
         <button
@@ -284,23 +293,24 @@ function TabButton(props: {
   );
 }
 
-/** A clear message in Spanish for a failed ingestion. */
-function describeIngestError(error: unknown): string {
-  if (error instanceof AdminApiError) {
-    switch (error.status) {
-      case 413:
-        return `Algo es demasiado grande: ${error.message}`;
-      case 422:
-        return `No se pudo enviar: ${error.message}`;
-      case 502:
-        return `La IA no pudo leer la receta (${error.message}). Intenta de nuevo o pega el texto a mano.`;
-      case 504:
-        return 'La IA tardó demasiado en responder. Intenta de nuevo con menos texto o menos capturas.';
-      case undefined:
-        return error.message;
-      default:
-        return `El API respondió ${error.status}: ${error.message}`;
-    }
+interface IngestFailure {
+  message: string;
+  attemptId?: string;
+}
+
+/** A clear message in Spanish for a failed ingestion, with the attempt code to look it up. */
+function describeIngestError(error: unknown): IngestFailure {
+  if (!(error instanceof AdminApiError)) return { message: messageOf(error) };
+  const attemptId = error.attemptId;
+  const why = failureReason(error.reason);
+  if (attemptId && why) {
+    // Nothing is retried on its own: the person reads the detail and decides.
+    const extra = error.reason === 'bad_input' ? `: ${error.message}` : '';
+    return {
+      message: `No se pudo leer la receta: ${why}${extra}. No se reintentó automáticamente.`,
+      attemptId,
+    };
   }
-  return messageOf(error);
+  if (error.status === undefined) return { message: error.message };
+  return { message: `El API respondió ${error.status}: ${error.message}`, attemptId };
 }

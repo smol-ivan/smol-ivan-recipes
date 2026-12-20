@@ -187,6 +187,8 @@ has time to wake up.
 | `PATCH /ingredients/{id}`         | Update an ingredient                                           |
 | `DELETE /ingredients/{id}`        | Delete an ingredient no recipe uses (`409` lists the recipes)  |
 | `POST /ingest`                    | Read a recipe from text or screenshots with AI; saves nothing  |
+| `GET /ingest/attempts`            | Log of ingest attempts, newest first (`limit`, `offset`)       |
+| `GET /ingest/attempts/{id}`       | One attempt in full, with the model's raw answer               |
 | `GET /docs`                       | Interactive OpenAPI docs (Swagger UI)                          |
 
 `status` may be repeated to list several at once (`?status=draft&status=published`); without
@@ -260,6 +262,25 @@ come marked `estimated_by_ai` and an ingredient is never created from them witho
 are validated (JPEG, PNG or WebP), shrunk on the server and discarded: they are not stored (S3
 comes with the deployment phase). Each call logs its input and output tokens, and `max_tokens`
 and a timeout bound its cost.
+
+#### Attempt log
+
+Every call to `POST /ingest` gets a short id (`ing_7f3k2a`) and is recorded in the `ingest_attempts`
+table, successful or not: status (`ok`, `invalid_response`, `bedrock_error`, `timeout`,
+`bad_input`), model, `PROMPT_VERSION`, the model's `stop_reason`, tokens, duration, a summary of
+the input (text length; for each image, bytes and size before and after shrinking, never the
+image), the exact validation error and the model's raw answer. The error responses carry the id in
+`detail.attempt_id` (with `detail.message` and `detail.reason`). Each attempt is also logged as one
+JSON line on stdout (`attempt_id`, `status`, `stop_reason`, tokens, `duration_ms`), ready for
+CloudWatch. The log is read in `/admin/ingesta/intentos`.
+
+Nothing is retried automatically: when the model's answer is cut off or invalid, you read the
+attempt and decide. (boto3 still retries transient network and throttling errors on its own; the
+attempt records how many.) Bump `PROMPT_VERSION` in `app/ingest/prompt.py` whenever the prompt or
+the schema changes; a test fails until you do.
+
+Delete old attempts with `python -m app.ingest prune --days 90` (`--dry-run` only counts). In
+production this must run on a schedule.
 
 There are no AWS keys in the repository or in `.env`. boto3 finds credentials through the standard
 AWS chain, so choose a profile in your shell. The Docker image has no AWS credentials, so for

@@ -1,0 +1,31 @@
+---
+import AdminLayout from '../../../../layouts/AdminLayout.astro';
+import AttemptList from '../../../../components/admin/AttemptList';
+---
+
+<AdminLayout title="Intentos de ingesta">
+  <div class="w-full max-w-5xl mx-auto flex flex-col gap-8">
+    <header class="flex flex-col gap-2 border-b border-surface-container pb-8">
+      <nav
+        aria-label="Ruta de navegación"
+        class="mb-4 flex items-center gap-2 font-mono text-label-sm uppercase tracking-wider text-secondary"
+      >
+        <a class="hover:text-primary transition-colors" href="/admin/ingesta">
+          INGESTA
+        </a>
+        <span class="text-outline-variant">/</span>
+        <span class="font-bold text-on-surface">INTENTOS</span>
+      </nav>
+      <h1 class="font-mono text-headline-xl text-on-surface font-extrabold tracking-tight">
+        Intentos de ingesta
+      </h1>
+      <p class="text-secondary font-sans text-body-lg max-w-2xl leading-relaxed">
+        Cada llamada a la IA queda registrada, también las que fallan. Nada se reintenta solo: abre
+        el detalle y decide.
+      </p>
+    </header>
+
+    <!-- Rendered only in the browser: the page is static and the list comes from the API. -->
+    <AttemptList client:only="preact" />
+  </div>
+</AdminLayout>

@@ -38,4 +38,7 @@ export type IngestProposal = Schemas['IngestProposal'];
 export type ProposedIngredient = Schemas['ProposedIngredient'];
 export type LineStatus = Schemas['LineStatus'];
 export type EstimatedNutrition = Schemas['EstimatedNutrition'];
+export type IngestAttemptSummary = Schemas['IngestAttemptSummary'];
+export type IngestAttemptDetail = Schemas['IngestAttemptDetail'];
+export type IngestStatus = Schemas['IngestStatus'];
 export type IngredientInUse = Schemas['IngredientInUse'];
