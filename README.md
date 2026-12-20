@@ -220,6 +220,9 @@ uv run uvicorn app.main:app --reload
 
 ### Configuration
 
+The ingredient form can search nutrients in USDA FoodData Central: put a free key from
+https://fdc.nal.usda.gov/api-key-signup in `USDA_API_KEY` (API only; it never reaches the browser).
+
 All settings come from environment variables (a local `.env` file is also read). See
 [`services/api/.env.example`](services/api/.env.example) for the full list.
 
@@ -235,6 +238,7 @@ All settings come from environment variables (a local `.env` file is also read).
 | `LOG_LEVEL`          | `INFO`        | Python log level                                                  |
 | `APP_ENV`            | `development` | Deployment environment; `production` makes the seed refuse to run |
 | `CORS_ORIGINS`       | empty         | Browser origins allowed to call the API, comma separated          |
+| `USDA_API_KEY`       | empty         | USDA FoodData Central key; empty disables the nutrient search     |
 | `BEDROCK_REGION`     | `us-west-2`   | AWS region of Amazon Bedrock (Oregon)                             |
 | `BEDROCK_MODEL_ID`   | see below     | Inference profile id of the Claude model used for ingestion       |
 | `INGEST_MAX_TOKENS`  | `4096`        | Cap on the model's output tokens per call                         |
