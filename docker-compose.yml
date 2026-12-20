@@ -6,6 +6,8 @@ x-api-env: &api-env
   LOG_LEVEL: INFO
   # The Astro dev server's admin pages call the API from the browser.
   CORS_ORIGINS: http://localhost:4321
+  # From the shell or the root .env; empty disables the USDA search. Never commit a value.
+  USDA_API_KEY: ${USDA_API_KEY:-}
 
 services:
   db:
