@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth import UNAUTHORIZED, require_user
 from app.config import Settings, get_settings
 from app.db import SessionDep
 from app.ingest.attempts import AttemptRecorder, estimated_cost_usd
@@ -30,7 +31,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(tags=["ingest"])
+router = APIRouter(tags=["ingest"], dependencies=[Depends(require_user)], responses=UNAUTHORIZED)
 
 _MAX_URL_LENGTH = 500
 
