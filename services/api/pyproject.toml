@@ -18,7 +18,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "boto3-stubs[bedrock-runtime]>=1.45.5",
+    "boto3-stubs[bedrock-runtime,ssm]>=1.45.5",
     "botocore[crt]>=1.45.5",
     "mypy>=2.5.0",
     "pytest>=9.2.0",

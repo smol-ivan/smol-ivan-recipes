@@ -3,6 +3,9 @@
 from typing import Any
 
 import httpx
+from fastapi import FastAPI
+
+from app.config import Settings, get_settings
 
 
 def _recipe(ids: dict[str, int], **overrides: Any) -> dict[str, Any]:
@@ -368,3 +371,35 @@ async def test_openapi_documents_the_endpoints(client: httpx.AsyncClient) -> Non
     assert set(paths["/ingest"]) == {"post"}
     nutrition = schema["components"]["schemas"]["NutritionValues"]["properties"]
     assert nutrition["kcal"]["type"] == "number"
+
+
+async def test_published_only_hides_drafts(
+    app: FastAPI, client: httpx.AsyncClient, ingredient_ids: dict[str, int], settings: Settings
+) -> None:
+    await _create(client, _recipe(ingredient_ids))
+    await _create(
+        client, _recipe(ingredient_ids, slug="borrador", title="Borrador", status="draft")
+    )
+    app.dependency_overrides[get_settings] = lambda: settings.model_copy(
+        update={"published_only": True}
+    )
+
+    listed = await client.get("/recipes")
+    assert [r["slug"] for r in listed.json()] == ["salmon-con-soya"]
+    # Asking for published explicitly is fine; asking for anything else is refused.
+    assert (await client.get("/recipes", params={"status": "published"})).status_code == 200
+    for status in ("draft", "archived"):
+        refused = await client.get("/recipes", params={"status": ["published", status]})
+        assert refused.status_code == 422, status
+    assert (await client.get("/recipes/salmon-con-soya")).status_code == 200
+    assert (await client.get("/recipes/borrador")).status_code == 404
+
+
+async def test_drafts_are_visible_by_default(
+    client: httpx.AsyncClient, ingredient_ids: dict[str, int]
+) -> None:
+    await _create(
+        client, _recipe(ingredient_ids, slug="borrador", title="Borrador", status="draft")
+    )
+    assert (await client.get("/recipes/borrador")).status_code == 200
+    assert (await client.get("/recipes", params={"status": "draft"})).status_code == 200

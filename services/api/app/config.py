@@ -1,11 +1,13 @@
 """Application settings, read from environment variables (and an optional local .env file)."""
 
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Any
 from urllib.parse import parse_qsl, urlencode
 
 from pydantic import Field, PostgresDsn, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+from app.aws_params import load_ssm_settings
 
 # libpq `sslmode` values that asyncpg also understands as its `ssl` argument.
 _SSL_MODES = frozenset({"disable", "allow", "prefer", "require", "verify-ca", "verify-full"})
@@ -61,6 +63,11 @@ class Settings(BaseSettings):
 
     log_level: str = "INFO"
 
+    # Serve only published recipes, whatever the request asks for: drafts stay private while
+    # the API has no authentication. The deployed API sets it; Phase 5 ties it to the login
+    # (no token: published only; valid token: drafts too).
+    published_only: bool = False
+
     # Deployment environment. "production" makes development-only tools, such as the seed,
     # refuse to run.
     app_env: str = "development"
@@ -107,4 +114,7 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
-    return Settings()
+    # On Lambda the secrets come from SSM (names in *_SSM_PARAMETER variables); the cache keeps
+    # them in memory for the life of the execution environment. Locally this adds nothing.
+    secrets: dict[str, Any] = dict(load_ssm_settings())
+    return Settings(**secrets)
