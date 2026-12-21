@@ -84,16 +84,13 @@ class TokenVerifier:
                 algorithms=["RS256"],
                 issuer=self.issuer,
                 # Access tokens carry client_id instead of aud.
-                options={
-                    "require": ["exp", "iat", "iss", "sub", "token_use", "client_id"],
-                    "verify_aud": False,
-                },
+                options={"require": ["exp", "iat", "iss", "sub", "token_use"], "verify_aud": False},
             )
         except jwt.PyJWTError as error:
             raise InvalidToken(str(error)) from error
         if claims["token_use"] != "access":
             raise InvalidToken("not an access token")
-        if claims["client_id"] != self.client_id:
+        if claims.get("client_id") != self.client_id:
             raise InvalidToken("token of another client")
         scope = claims.get("scope")
         return User(
