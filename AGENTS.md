@@ -43,6 +43,14 @@ Always check the exit code of every command; never pipe the output of a check th
 - A lefthook pre-commit hook runs Prettier and ESLint on staged files. Don't bypass it.
 - Fetch main branch to check if is merged already
 
+## Infrastructure rules
+
+- Never run `terraform apply` or `terraform destroy`. You may run `terraform fmt`, `terraform validate`,
+  `tflint` and `terraform plan`; the owner runs apply.
+- No secret goes in a versioned file: no API keys, passwords or connection strings in code, Terraform,
+  workflows, docs or examples. Secrets live in `.envrc.local` (git-ignored) locally and in SSM
+  Parameter Store in AWS.
+
 ## Development
 
 When starting the dev server, use background mode from `apps/web`:

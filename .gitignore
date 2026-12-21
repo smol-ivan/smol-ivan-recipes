@@ -32,3 +32,13 @@ playwright-report/
 
 # screenshot runs (apps/web/e2e/screenshots.spec.ts)
 screenshots/
+
+# local secrets (NEON_API_KEY): never commit
+.envrc.local
+
+# terraform (infra/)
+.terraform/
+*.tfstate
+*.tfstate.*
+backend.hcl
+terraform.tfvars

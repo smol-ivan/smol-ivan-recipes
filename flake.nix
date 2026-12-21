@@ -15,7 +15,11 @@
     flake-utils.lib.eachDefaultSystem (
       system:
       let
-        pkgs = nixpkgs.legacyPackages.${system};
+        # Terraform is unfree (BSL): allow only it, and only inside this flake.
+        pkgs = import nixpkgs {
+          inherit system;
+          config.allowUnfreePredicate = pkg: builtins.elem (nixpkgs.lib.getName pkg) [ "terraform" ];
+        };
       in
       {
         devShells.default = pkgs.mkShell {
@@ -29,6 +33,9 @@
             docker-client
             # AWS CLI v2, to check Bedrock model access and credentials (AWS_PROFILE).
             awscli2
+            # Infrastructure (infra/): never run apply or destroy from here (see AGENTS.md).
+            terraform
+            tflint
           ];
 
           # Python comes from Nix (pinned in flake.lock); uv only manages packages.
