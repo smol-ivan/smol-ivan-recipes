@@ -38,3 +38,18 @@ output "api_function_name" {
   description = "Name of the API Lambda function."
   value       = aws_lambda_function.api.function_name
 }
+
+output "web_url" {
+  description = "Public URL of the site (CloudFront): set it as the WEB_URL repository variable."
+  value       = "https://${aws_cloudfront_distribution.web.domain_name}"
+}
+
+output "web_bucket_name" {
+  description = "S3 bucket of the static site: set it as the WEB_BUCKET repository variable."
+  value       = aws_s3_bucket.web.bucket
+}
+
+output "cloudfront_distribution_id" {
+  description = "CloudFront distribution ID: set it as the CLOUDFRONT_DISTRIBUTION_ID repository variable."
+  value       = aws_cloudfront_distribution.web.id
+}

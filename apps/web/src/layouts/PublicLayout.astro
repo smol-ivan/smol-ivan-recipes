@@ -9,11 +9,14 @@ const year = new Date().getFullYear();
 interface Props {
   title?: string;
   description?: string;
+  /** Keep the page out of search engines (the 404 page). */
+  noindex?: boolean;
 }
 
 const {
   title = 'RECETARIO — Archivo Culinario Minimalista',
   description = 'Archivo culinario personal inspirado en la precisión editorial y el minimalismo suizo.',
+  noindex = false,
 } = Astro.props;
 
 const currentPath = Astro.url.pathname;
@@ -29,6 +32,7 @@ const currentPath = Astro.url.pathname;
 
     <title>{title}</title>
     <meta name="description" content={description} />
+    {noindex && <meta name="robots" content="noindex" />}
 
     <!-- Fuentes y Material Symbols -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />

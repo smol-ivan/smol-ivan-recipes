@@ -24,4 +24,12 @@ export default tseslint.config(
       globals: { ...globals.browser, ...globals.node },
     },
   },
+  {
+    // CloudFront Functions: plain scripts whose `handler` CloudFront calls (no import or export).
+    files: ['infra/cloudfront-functions/*.js'],
+    languageOptions: { sourceType: 'script' },
+    rules: {
+      '@typescript-eslint/no-unused-vars': ['error', { varsIgnorePattern: '^handler$' }],
+    },
+  },
 );

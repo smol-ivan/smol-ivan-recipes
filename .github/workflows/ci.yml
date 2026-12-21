@@ -4,12 +4,16 @@ on:
   push:
     branches: [main]
   pull_request:
-  # Manual run, used for the first migration against the empty Neon database and for the first
-  # image push (see the README).
+  # Manual run, used for the first migration against the empty Neon database, for the first
+  # image push (see the README) and, from chunk 6, to rebuild the site when a recipe is published.
   workflow_dispatch:
     inputs:
       deploy_api:
         description: Also build and push the API image, and deploy it if the function exists
+        type: boolean
+        default: false
+      deploy_web:
+        description: Also build the site against the production API and deploy it
         type: boolean
         default: false
 
@@ -26,7 +30,7 @@ jobs:
   # passing if it is ever made a required status check.
   changes:
     name: Detect changes
-    # A manual run has no diff to filter: it only runs the migrate job.
+    # A manual run has no diff to filter: it runs the migrate job and the deploys it asks for.
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
@@ -38,6 +42,7 @@ jobs:
       infra: ${{ steps.filter.outputs.infra }}
       migrations: ${{ steps.filter.outputs.migrations }}
       api_code: ${{ steps.filter.outputs.api_code }}
+      web_code: ${{ steps.filter.outputs.web_code }}
     steps:
       - uses: actions/checkout@v4
 
@@ -69,6 +74,10 @@ jobs:
             # Only API code triggers a deploy, not a change to this workflow.
             api_code:
               - 'services/api/**'
+            # Only web code (and its dependencies) triggers a web deploy.
+            web_code:
+              - 'apps/web/**'
+              - 'pnpm-lock.yaml'
 
   web:
     name: Web (lint, check, build)
@@ -390,3 +399,153 @@ jobs:
           done
           echo "::error::GET /health did not answer 200 within 90 s"
           exit 1
+
+  # Builds the static site against the production API, syncs it to the S3 bucket, invalidates
+  # CloudFront and smoke-tests the public URL. It runs after a push to main that changes the web,
+  # after a successful API deploy (the pages are built from the API), or by hand with deploy_web
+  # (chunk 6 will trigger it when a recipe is published). If the push changed the API, the web
+  # waits for that API deploy to succeed.
+  deploy-web:
+    name: Deploy web (prod)
+    needs: [changes, web, deploy-api]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main'
+      && (needs.web.result == 'success' || needs.web.result == 'skipped')
+      && (needs.deploy-api.result == 'success' || needs.deploy-api.result == 'skipped')
+      && (needs.changes.outputs.api_code != 'true' || needs.deploy-api.result == 'success')
+      && ((github.event_name == 'push' && needs.changes.outputs.web_code == 'true')
+      || needs.deploy-api.result == 'success'
+      || (github.event_name == 'workflow_dispatch' && inputs.deploy_web))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    # One deploy at a time, and never cancelled halfway.
+    concurrency:
+      group: deploy-web-prod
+      cancel-in-progress: false
+    env:
+      AWS_REGION: us-west-2
+      # Repository variables (not secrets), from the Terraform outputs (see the README).
+      API_URL: ${{ vars.API_URL }}
+      WEB_BUCKET: ${{ vars.WEB_BUCKET }}
+      CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}
+      WEB_URL: ${{ vars.WEB_URL }}
+      # The browser reaches the API on the site's own origin, through CloudFront (no CORS).
+      PUBLIC_API_URL: /api
+    steps:
+      - name: Repository variables are set
+        run: |
+          missing=0
+          for name in API_URL WEB_BUCKET CLOUDFRONT_DISTRIBUTION_ID WEB_URL; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The $name repository variable is not set (Terraform outputs, see the README)."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # The build fetches every published recipe; the first request may wake up Neon.
+      - name: Wake up the API
+        run: |
+          for _ in $(seq 1 18); do
+            curl -sf -o /dev/null --max-time 25 "${API_URL%/}/health" && exit 0
+            sleep 5
+          done
+          echo "::error::GET /health did not answer 200 within 90 s"
+          exit 1
+
+      - name: Build
+        run: pnpm build
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      # Two Cache-Control passes. Hashed assets (_astro/) never change under the same name, so
+      # they are cached for a year everywhere. Everything else (HTML, favicons): browsers
+      # revalidate on every visit (max-age=0), and CloudFront keeps it (s-maxage) until the
+      # invalidation below. Assets go first, so new HTML never points to a missing file; stale
+      # assets are removed at the end, once the new HTML is live.
+      - name: Sync to S3
+        working-directory: apps/web/dist
+        run: |
+          aws s3 sync _astro "s3://$WEB_BUCKET/_astro" --no-progress \
+            --cache-control "public, max-age=31536000, immutable"
+          aws s3 sync . "s3://$WEB_BUCKET" --no-progress --delete --exclude "_astro/*" \
+            --cache-control "public, max-age=0, must-revalidate, s-maxage=31536000"
+
+      # /* counts as a single path toward the 1,000 free invalidation paths a month, however many
+      # pages there are; listing the HTML pages would spend one per page on every deploy. It also
+      # evicts _astro/ from the edges, which only costs one fetch from S3 per asset.
+      - name: Invalidate CloudFront
+        run: |
+          aws cloudfront create-invalidation --distribution-id "$CLOUDFRONT_DISTRIBUTION_ID" \
+            --paths '/*' --query Invalidation.Id --output text
+
+      # Each check retries for up to 60 s while the invalidation spreads.
+      - name: Smoke test
+        run: |
+          base="${WEB_URL%/}"
+          failed=0
+          expect() {
+            local want="$1" path="$2" got=""
+            for _ in $(seq 1 12); do
+              got="$(curl -s -o /dev/null -w '%{http_code}' --max-time 25 "$base$path" || true)"
+              if [ "$got" = "$want" ]; then
+                echo "GET $path -> $got"
+                return 0
+              fi
+              sleep 5
+            done
+            echo "::error::GET $path answered $got, expected $want"
+            failed=1
+          }
+
+          expect 200 /
+          headers="$(curl -sI --max-time 25 "$base/" || true)"
+          grep -qi '^strict-transport-security:' <<< "$headers" \
+            || { echo "::error::GET / has no Strict-Transport-Security header"; failed=1; }
+
+          # The first page the build produced; production may have no published recipe yet (then
+          # there is no recetas/ folder at all).
+          slug=""
+          if [ -d apps/web/dist/recetas ]; then
+            slug="$(find apps/web/dist/recetas -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | head -n 1)"
+          fi
+          if [ -n "$slug" ]; then
+            expect 200 "/recetas/$slug/"
+          else
+            echo "::notice::No published recipe yet: the recipe page check was skipped."
+          fi
+
+          expect 200 /api/health
+          type="$(curl -s -o /dev/null -w '%{content_type}' --max-time 25 "$base/api/health" || true)"
+          case "$type" in
+            application/json*) ;;
+            *) echo "::error::GET /api/health answered $type, expected JSON from the API"; failed=1 ;;
+          esac
+
+          expect 404 "/no-existe-$GITHUB_SHA"
+          # Not published until authentication exists (D79).
+          expect 404 /api/ingredients
+          exit "$failed"
+
+      # Assets that the new build no longer references; nothing new is uploaded here.
+      - name: Remove stale assets
+        working-directory: apps/web/dist
+        run: |
+          aws s3 sync _astro "s3://$WEB_BUCKET/_astro" --no-progress --delete --size-only \
+            --cache-control "public, max-age=31536000, immutable"
