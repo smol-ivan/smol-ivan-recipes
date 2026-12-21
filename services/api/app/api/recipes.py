@@ -1,7 +1,8 @@
 from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
+from app.config import Settings, get_settings
 from app.db import SessionDep
 from app.models.enums import RecipeCategory, RecipeRole, RecipeStatus
 from app.repositories import ConflictError, InvalidReferenceError, UnitConversionFailed
@@ -86,8 +87,15 @@ async def list_recipes(
     ] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
+    *,
+    settings: Annotated[Settings, Depends(get_settings)],
 ) -> list[RecipeSummary]:
     """List recipes, newest first. Nutrition is only in the detail view."""
+    if settings.published_only and any(s != RecipeStatus.PUBLISHED for s in status_ or []):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Only published recipes are available without authentication",
+        )
     recipes = await repo.list_recipes(
         session,
         category=category,
@@ -101,10 +109,12 @@ async def list_recipes(
 
 
 @router.get("/{slug}", response_model=RecipeDetail, responses=_NOT_FOUND)
-async def get_recipe(slug: str, session: SessionDep) -> RecipeDetail:
+async def get_recipe(
+    slug: str, session: SessionDep, settings: Annotated[Settings, Depends(get_settings)]
+) -> RecipeDetail:
     """A recipe with its ingredients, steps, notes and its nutrition, total and per serving."""
     recipe = await repo.get_recipe(session, slug)
-    if recipe is None:
+    if recipe is None or (settings.published_only and recipe.status != RecipeStatus.PUBLISHED):
         raise _not_found()
     return repo.to_detail(recipe)
 
