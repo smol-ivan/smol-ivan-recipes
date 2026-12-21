@@ -1,0 +1,38 @@
+---
+import PublicLayout from '../layouts/PublicLayout.astro';
+
+// Built as dist/404.html. CloudFront answers every missing path with it, keeping the 404 status
+// (infra/cloudfront.tf); the dev server uses it too.
+---
+
+<PublicLayout
+  title="Página no encontrada — RECETARIO"
+  description="La página que buscas no está en el archivo."
+  noindex
+>
+  <main class="max-w-[1200px] mx-auto px-6 md:px-12 py-16 md:py-24">
+    <section class="border-b border-surface-container pb-8 md:pb-12">
+      <div class="inline-flex items-center gap-2 mb-3">
+        <span class="size-1.5 rounded-full bg-primary inline-block"></span>
+        <span class="font-mono text-label-sm uppercase tracking-widest text-outline">ERR-404</span>
+      </div>
+      <h1 class="font-mono text-headline-xl text-on-surface font-normal tracking-tight">
+        Esta página no está en el archivo
+      </h1>
+      <p class="mt-4 max-w-[60ch] text-body-md text-on-surface-variant">
+        Puede que la receta se haya movido, que aún no esté publicada o que la dirección tenga un
+        error.
+      </p>
+    </section>
+
+    <a
+      href="/"
+      class="mt-8 inline-flex items-center gap-2 text-on-surface-variant hover:text-primary transition-colors group"
+    >
+      <span class="material-symbols-outlined text-base group-hover:-translate-x-1 transition-transform">
+        arrow_back
+      </span>
+      <span class="font-mono text-label-sm tracking-wider uppercase">Volver al archivo</span>
+    </a>
+  </main>
+</PublicLayout>
