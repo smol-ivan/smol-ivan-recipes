@@ -29,7 +29,9 @@ services:
 
   # Applies migrations once and exits, like the CI step will in production.
   migrate:
-    build: ./services/api
+    build:
+      context: ./services/api
+      target: runtime
     image: smol-ivan-recipes-api
     command: ['alembic', 'upgrade', 'head']
     environment: *api-env
@@ -38,7 +40,9 @@ services:
         condition: service_healthy
 
   api:
-    build: ./services/api
+    build:
+      context: ./services/api
+      target: runtime
     image: smol-ivan-recipes-api
     environment: *api-env
     ports:

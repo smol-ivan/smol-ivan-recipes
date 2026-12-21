@@ -36,3 +36,16 @@ USER app
 EXPOSE 8000
 
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+
+# --- Lambda: the same image plus AWS Lambda Web Adapter ---
+# The adapter is a Lambda extension that turns invocations into HTTP requests to the server
+# the CMD starts, so uvicorn runs unchanged and the image still works with `docker run`.
+# Build it with --target lambda. `runtime` stays the local image used by docker compose.
+FROM runtime AS lambda
+
+COPY --from=public.ecr.aws/awsguru/aws-lambda-adapter:1.0.0 /lambda-adapter /opt/extensions/lambda-adapter
+
+# The port uvicorn listens on, and a TCP readiness check: /health queries the database and
+# must not hold up the cold start while Neon wakes up.
+ENV AWS_LWA_PORT=8000 \
+    AWS_LWA_READINESS_CHECK_PROTOCOL=tcp
