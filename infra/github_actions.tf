@@ -1,7 +1,7 @@
 # Role assumed by GitHub Actions through OIDC (the provider lives in smol-ivan-infra).
-# It only trusts this repository on the main branch. It can read the database URL (migrations)
-# and deploy the API: push images to ECR and update the code of the API function. Later chunks
-# add the permissions they need.
+# It only trusts this repository on the main branch. It can read the database URL (migrations),
+# deploy the API (push images to ECR, update the code of the API function) and deploy the web
+# (sync the site bucket, invalidate the distribution). Later chunks add the permissions they need.
 data "aws_iam_policy_document" "github_actions_trust" {
   statement {
     actions = ["sts:AssumeRoleWithWebIdentity"]
@@ -102,4 +102,31 @@ resource "aws_iam_role_policy" "deploy_api" {
   name   = "deploy-api"
   role   = aws_iam_role.github_actions.id
   policy = data.aws_iam_policy_document.deploy_api.json
+}
+
+# Deploy the web: sync the build to the site bucket and invalidate the distribution.
+data "aws_iam_policy_document" "deploy_web" {
+  statement {
+    sid       = "ListSiteBucket"
+    actions   = ["s3:ListBucket"]
+    resources = [aws_s3_bucket.web.arn]
+  }
+
+  statement {
+    sid       = "SyncSiteObjects"
+    actions   = ["s3:PutObject", "s3:DeleteObject"]
+    resources = ["${aws_s3_bucket.web.arn}/*"]
+  }
+
+  statement {
+    sid       = "InvalidateSite"
+    actions   = ["cloudfront:CreateInvalidation"]
+    resources = [aws_cloudfront_distribution.web.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "deploy_web" {
+  name   = "deploy-web"
+  role   = aws_iam_role.github_actions.id
+  policy = data.aws_iam_policy_document.deploy_web.json
 }
