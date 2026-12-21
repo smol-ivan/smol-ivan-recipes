@@ -248,12 +248,12 @@ Terraform en `infra/` (un solo entorno, `prod`; D72). La infra compartida vive e
   - [x] API Gateway HTTP API con tres rutas de lectura explícitas, throttling y logs de acceso
   - [x] Rol de GitHub Actions: subir a ECR y actualizar esta función
   - [x] CI: build arm64, push con el SHA, actualizar la Lambda, esperar y smoke test de `/health`, después de migrar
-- [ ] Pedazo 4: frontend en S3 + CloudFront (D83–D87). Código listo; falta el `terraform apply` y el primer despliegue (pasos en el README)
+- [x] Pedazo 4: frontend en S3 + CloudFront (D83–D87). Aplicado y desplegado
   - [x] Terraform: bucket privado con OAC, distribución (price class 100, HTTP/2 y HTTP/3, HTTPS), funciones de `index.html` y de prefijo `/api`, 404 propio y headers de seguridad con CSP básico
   - [x] Rol de GitHub Actions: sincronizar el bucket e invalidar la distribución
   - [x] Web: `PUBLIC_API_URL=/api` (mismo origen), página 404, `noindex` en `/admin` (ya estaba) y en `login`
   - [x] CI: job `deploy-web` (build contra el API de producción, sync en dos pasadas, invalidación `/*` y smoke test)
-- [x] Pedazo 5: Cognito, proteger `/admin` y las escrituras del API (D47, D88–D94). Código listo; falta el `terraform apply`, crear el usuario y el merge (pasos en el README)
+- [x] Pedazo 5: Cognito, proteger `/admin` y las escrituras del API (D47, D88–D94). Aplicado y usuario creado con TOTP; el despliegue del código sale con el merge (pasos en el README)
   - [x] Terraform: user pool Essentials (sin registro, TOTP obligatorio, protección contra borrado), dominio con prefijo, managed login v2, app client público con PKCE y rotación del refresh token
   - [x] API Gateway: JWT authorizer y las rutas de escritura, ingesta, ingredientes, intentos y USDA publicadas detrás de él; CloudFront con todos los métodos en `/api/*` y Cognito en `connect-src`
   - [x] API: verificación propia del token, `PUBLISHED_ONLY` amarrado a la auth, `AUTH_ENABLED` (se niega a arrancar en producción sin él), `INGEST_TIMEOUT_S` de 25 s, tests con llaves de prueba
