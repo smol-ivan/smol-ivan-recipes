@@ -100,11 +100,18 @@ resource "aws_lambda_function" "api" {
   # The Lambda Web Adapter settings (port, readiness check) live in the image.
   environment {
     variables = {
-      APP_ENV                    = "production"
-      PUBLISHED_ONLY             = "true"
+      APP_ENV = "production"
+      # Anonymous requests only see published recipes; a valid token sees drafts too (D79).
+      PUBLISHED_ONLY = "true"
+      # The API refuses to start in production without it, and checks every token itself too.
+      AUTH_ENABLED               = "true"
+      COGNITO_USER_POOL_ID       = aws_cognito_user_pool.users.id
+      COGNITO_CLIENT_ID          = aws_cognito_user_pool_client.web.id
       DATABASE_URL_SSM_PARAMETER = aws_ssm_parameter.database_url.name
       USDA_API_KEY_SSM_PARAMETER = aws_ssm_parameter.usda_api_key.name
       BEDROCK_REGION             = data.aws_region.current.region
+      # Under the 30 s that API Gateway allows an integration (see the timeouts above).
+      INGEST_TIMEOUT_S = "25"
     }
   }
 

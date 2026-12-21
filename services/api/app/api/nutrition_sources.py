@@ -3,13 +3,19 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request
 
+from app.auth import UNAUTHORIZED, require_user
 from app.config import Settings, get_settings
 from app.nutrition_sources.usda import UsdaClient, UsdaError
 from app.schemas.nutrition_source import UsdaFood, UsdaSearchResponse
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/nutrition-sources", tags=["nutrition-sources"])
+router = APIRouter(
+    prefix="/nutrition-sources",
+    tags=["nutrition-sources"],
+    dependencies=[Depends(require_user)],
+    responses=UNAUTHORIZED,
+)
 
 _ERRORS: dict[int | str, dict[str, Any]] = {
     404: {"description": "USDA has no such food."},

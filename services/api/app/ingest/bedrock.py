@@ -74,11 +74,16 @@ class Extraction:
 
 @lru_cache
 def get_bedrock_client(region: str, timeout_s: float) -> "BedrockRuntimeClient":
-    """A bedrock-runtime client. Credentials come from boto3's standard chain (AWS_PROFILE...)."""
+    """A bedrock-runtime client. Credentials come from boto3's standard chain (AWS_PROFILE...).
+
+    No automatic retries (``max_attempts`` counts the first call): boto3 also retries a read
+    timeout, and a second wait would pass the 30 s that API Gateway gives the whole request, so
+    the attempt would never be recorded. A failed call is recorded and the person decides (D59).
+    """
     config = BotoConfig(
-        connect_timeout=min(timeout_s, 10),
+        connect_timeout=min(timeout_s, 5),
         read_timeout=timeout_s,
-        retries={"max_attempts": 2, "mode": "standard"},
+        retries={"max_attempts": 1, "mode": "standard"},
     )
     return boto3.client("bedrock-runtime", region_name=region, config=config)
 

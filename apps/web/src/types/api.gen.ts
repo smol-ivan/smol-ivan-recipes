@@ -33,7 +33,9 @@ export interface paths {
         };
         /**
          * List Recipes
-         * @description List recipes, newest first. Nutrition is only in the detail view.
+         * @description List recipes, newest first. Nutrition is only in the detail view. Without a token, only
+         *     published recipes may be listed when the API serves published ones only (PUBLISHED_ONLY);
+         *     a valid access token lists drafts too.
          */
         get: operations["list_recipes_recipes_get"];
         put?: never;
@@ -58,7 +60,8 @@ export interface paths {
         };
         /**
          * Get Recipe
-         * @description A recipe with its ingredients, steps, notes and its nutrition, total and per serving.
+         * @description A recipe with its ingredients, steps, notes and its nutrition, total and per serving. A
+         *     draft needs a valid access token when PUBLISHED_ONLY is set (404 otherwise).
          */
         get: operations["get_recipe_recipes__slug__get"];
         put?: never;
@@ -1279,6 +1282,13 @@ export interface operations {
                     "application/json": components["schemas"]["RecipeSummary"][];
                 };
             };
+            /** @description A token was sent but it is invalid or expired (no token is fine). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -1311,6 +1321,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RecipeDetail"];
                 };
+            };
+            /** @description Missing, expired or invalid access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Another recipe already has this slug. */
             409: {
@@ -1348,6 +1365,13 @@ export interface operations {
                     "application/json": components["schemas"]["RecipeDetail"];
                 };
             };
+            /** @description A token was sent but it is invalid or expired (no token is fine). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description No recipe has this slug. */
             404: {
                 headers: {
@@ -1379,6 +1403,13 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, expired or invalid access token. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1426,6 +1457,13 @@ export interface operations {
                     "application/json": components["schemas"]["RecipeDetail"];
                 };
             };
+            /** @description Missing, expired or invalid access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description No recipe has this slug. */
             404: {
                 headers: {
@@ -1471,6 +1509,13 @@ export interface operations {
                     "application/json": components["schemas"]["NutritionPreview"];
                 };
             };
+            /** @description Missing, expired or invalid access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Invalid body, an ingredient id that does not exist, or an amount whose unit has no conversion to grams for that ingredient. A unit error has the usual validation shape, with type 'unit_conversion', the location of the line's display_unit and ctx.ingredient_id, ctx.ingredient_name and ctx.unit. */
             422: {
                 headers: {
@@ -1505,6 +1550,13 @@ export interface operations {
                     "application/json": components["schemas"]["IngredientRead"][];
                 };
             };
+            /** @description Missing, expired or invalid access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -1538,6 +1590,13 @@ export interface operations {
                     "application/json": components["schemas"]["IngredientRead"];
                 };
             };
+            /** @description Missing, expired or invalid access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Another ingredient has this name. */
             409: {
                 headers: {
@@ -1569,6 +1628,13 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing, expired or invalid access token. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1625,6 +1691,13 @@ export interface operations {
                     "application/json": components["schemas"]["IngredientRead"];
                 };
             };
+            /** @description Missing, expired or invalid access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description No ingredient has this id. */
             404: {
                 headers: {
@@ -1671,6 +1744,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["IngestProposal"];
                 };
+            };
+            /** @description Missing, expired or invalid access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description An image or the text is too large. */
             413: {
@@ -1731,6 +1811,13 @@ export interface operations {
                     "application/json": components["schemas"]["IngestAttemptSummary"][];
                 };
             };
+            /** @description Missing, expired or invalid access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
             /** @description Validation Error */
             422: {
                 headers: {
@@ -1761,6 +1848,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["IngestAttemptDetail"];
                 };
+            };
+            /** @description Missing, expired or invalid access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description No such attempt (or it was pruned). */
             404: {
@@ -1800,6 +1894,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["UsdaSearchResponse"];
                 };
+            };
+            /** @description Missing, expired or invalid access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description USDA has no such food. */
             404: {
@@ -1866,6 +1967,13 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["UsdaFood"];
                 };
+            };
+            /** @description Missing, expired or invalid access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description USDA has no such food. */
             404: {

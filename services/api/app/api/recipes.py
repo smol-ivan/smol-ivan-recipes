@@ -2,6 +2,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
+from app.auth import UNAUTHORIZED, OptionalUser, require_user
 from app.config import Settings, get_settings
 from app.db import SessionDep
 from app.models.enums import RecipeCategory, RecipeRole, RecipeStatus
@@ -69,7 +70,19 @@ def _http_error(
 _ApiErrors = (ConflictError, InvalidReferenceError, UnitConversionFailed)
 
 
-@router.get("", response_model=list[RecipeSummary])
+def _published_only(settings: Settings, user: object) -> bool:
+    """Drafts stay hidden from anonymous requests when PUBLISHED_ONLY is set (D79)."""
+    return settings.published_only and user is None
+
+
+_PUBLIC_READ: dict[int | str, dict[str, Any]] = {
+    status.HTTP_401_UNAUTHORIZED: {
+        "description": "A token was sent but it is invalid or expired (no token is fine)."
+    }
+}
+
+
+@router.get("", response_model=list[RecipeSummary], responses=_PUBLIC_READ)
 async def list_recipes(
     session: SessionDep,
     category: RecipeCategory | None = None,
@@ -89,9 +102,12 @@ async def list_recipes(
     offset: Annotated[int, Query(ge=0)] = 0,
     *,
     settings: Annotated[Settings, Depends(get_settings)],
+    user: OptionalUser,
 ) -> list[RecipeSummary]:
-    """List recipes, newest first. Nutrition is only in the detail view."""
-    if settings.published_only and any(s != RecipeStatus.PUBLISHED for s in status_ or []):
+    """List recipes, newest first. Nutrition is only in the detail view. Without a token, only
+    published recipes may be listed when the API serves published ones only (PUBLISHED_ONLY);
+    a valid access token lists drafts too."""
+    if _published_only(settings, user) and any(s != RecipeStatus.PUBLISHED for s in status_ or []):
         raise HTTPException(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Only published recipes are available without authentication",
@@ -108,13 +124,19 @@ async def list_recipes(
     return [repo.to_summary(recipe) for recipe in recipes]
 
 
-@router.get("/{slug}", response_model=RecipeDetail, responses=_NOT_FOUND)
+@router.get("/{slug}", response_model=RecipeDetail, responses={**_NOT_FOUND, **_PUBLIC_READ})
 async def get_recipe(
-    slug: str, session: SessionDep, settings: Annotated[Settings, Depends(get_settings)]
+    slug: str,
+    session: SessionDep,
+    settings: Annotated[Settings, Depends(get_settings)],
+    user: OptionalUser,
 ) -> RecipeDetail:
-    """A recipe with its ingredients, steps, notes and its nutrition, total and per serving."""
+    """A recipe with its ingredients, steps, notes and its nutrition, total and per serving. A
+    draft needs a valid access token when PUBLISHED_ONLY is set (404 otherwise)."""
     recipe = await repo.get_recipe(session, slug)
-    if recipe is None or (settings.published_only and recipe.status != RecipeStatus.PUBLISHED):
+    if recipe is None or (
+        _published_only(settings, user) and recipe.status != RecipeStatus.PUBLISHED
+    ):
         raise _not_found()
     return repo.to_detail(recipe)
 
@@ -123,7 +145,8 @@ async def get_recipe(
     "",
     response_model=RecipeDetail,
     status_code=status.HTTP_201_CREATED,
-    responses={**_CONFLICT, **_INVALID_INGREDIENTS},
+    responses={**UNAUTHORIZED, **_CONFLICT, **_INVALID_INGREDIENTS},
+    dependencies=[Depends(require_user)],
 )
 async def create_recipe(data: RecipeCreate, session: SessionDep) -> RecipeDetail:
     """Create a recipe. Ingredients must already exist (see ``POST /ingredients``). A line
@@ -138,7 +161,8 @@ async def create_recipe(data: RecipeCreate, session: SessionDep) -> RecipeDetail
 @router.post(
     "/nutrition-preview",
     response_model=NutritionPreview,
-    responses=_INVALID_INGREDIENTS,
+    responses={**UNAUTHORIZED, **_INVALID_INGREDIENTS},
+    dependencies=[Depends(require_user)],
 )
 async def preview_nutrition(data: NutritionPreviewIn, session: SessionDep) -> NutritionPreview:
     """Nutrition that a recipe with these servings and ingredients would have, computed as for a
@@ -152,7 +176,8 @@ async def preview_nutrition(data: NutritionPreviewIn, session: SessionDep) -> Nu
 @router.patch(
     "/{slug}",
     response_model=RecipeDetail,
-    responses={**_NOT_FOUND, **_CONFLICT, **_INVALID_INGREDIENTS},
+    responses={**UNAUTHORIZED, **_NOT_FOUND, **_CONFLICT, **_INVALID_INGREDIENTS},
+    dependencies=[Depends(require_user)],
 )
 async def update_recipe(slug: str, data: RecipeUpdate, session: SessionDep) -> RecipeDetail:
     """Update some fields of a recipe. A list field, when sent, replaces the whole list."""
@@ -166,7 +191,12 @@ async def update_recipe(slug: str, data: RecipeUpdate, session: SessionDep) -> R
     return repo.to_detail(recipe)
 
 
-@router.delete("/{slug}", status_code=status.HTTP_204_NO_CONTENT, responses=_NOT_FOUND)
+@router.delete(
+    "/{slug}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={**UNAUTHORIZED, **_NOT_FOUND},
+    dependencies=[Depends(require_user)],
+)
 async def delete_recipe(slug: str, session: SessionDep) -> Response:
     """Delete a recipe with its ingredients list, steps, notes and tag links."""
     if not await repo.delete_recipe(session, slug):

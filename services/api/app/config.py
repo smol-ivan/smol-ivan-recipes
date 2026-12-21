@@ -4,7 +4,7 @@ from functools import lru_cache
 from typing import Annotated, Any
 from urllib.parse import parse_qsl, urlencode
 
-from pydantic import Field, PostgresDsn, SecretStr, field_validator
+from pydantic import Field, PostgresDsn, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.aws_params import load_ssm_settings
@@ -63,10 +63,18 @@ class Settings(BaseSettings):
 
     log_level: str = "INFO"
 
-    # Serve only published recipes, whatever the request asks for: drafts stay private while
-    # the API has no authentication. The deployed API sets it; Phase 5 ties it to the login
-    # (no token: published only; valid token: drafts too).
+    # Serve only published recipes to anonymous requests: a request with a valid access token
+    # sees drafts too (D79). The deployed API sets it.
     published_only: bool = False
+
+    # Cognito sign-in. Off locally, so the API works without Cognito; the deployed API must turn
+    # it on (create_app refuses to start in production without it). When on, protected routes
+    # need a valid access token of COGNITO_CLIENT_ID, issued by COGNITO_USER_POOL_ID.
+    auth_enabled: bool = False
+    cognito_user_pool_id: str | None = Field(default=None, pattern=r"^[\w-]+_[0-9a-zA-Z]+$")
+    cognito_client_id: str | None = None
+    # How long the user pool's signing keys (JWKS) are kept in memory.
+    jwks_cache_ttl_s: float = Field(default=3600, gt=0)
 
     # Deployment environment. "production" makes development-only tools, such as the seed,
     # refuse to run.
@@ -85,7 +93,8 @@ class Settings(BaseSettings):
     # An inference profile id ("us." prefix): Claude Haiku cannot be invoked directly there.
     bedrock_model_id: str = "us.anthropic.claude-haiku-4-5-20251001-v1:0"
     ingest_max_tokens: int = Field(default=4096, ge=256, le=32_000)
-    ingest_timeout_s: float = Field(default=60, gt=0)
+    # Below the 30 s that API Gateway allows a whole request (the Lambda gives up at 28 s).
+    ingest_timeout_s: float = Field(default=25, gt=0)
     ingest_max_text_chars: int = Field(default=20_000, ge=1)
     ingest_max_images: int = Field(default=5, ge=1, le=20)
     # Largest image accepted, and the longest side an image is reduced to before it is sent.
@@ -102,6 +111,20 @@ class Settings(BaseSettings):
         if isinstance(value, str):
             return [origin.strip().rstrip("/") for origin in value.split(",") if origin.strip()]
         return value
+
+    @model_validator(mode="after")
+    def cognito_when_auth_enabled(self) -> "Settings":
+        if self.auth_enabled and not (self.cognito_user_pool_id and self.cognito_client_id):
+            raise ValueError("AUTH_ENABLED needs COGNITO_USER_POOL_ID and COGNITO_CLIENT_ID")
+        return self
+
+    @property
+    def cognito_issuer(self) -> str | None:
+        """The ``iss`` of the user pool's tokens; the region is the pool id's prefix."""
+        if not self.cognito_user_pool_id:
+            return None
+        region = self.cognito_user_pool_id.split("_", 1)[0]
+        return f"https://cognito-idp.{region}.amazonaws.com/{self.cognito_user_pool_id}"
 
     @field_validator("database_url", mode="before")
     @classmethod

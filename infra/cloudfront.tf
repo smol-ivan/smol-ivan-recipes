@@ -10,19 +10,13 @@ locals {
   # because Astro inlines small scripts (the island loader, the view transitions bootstrap) and
   # pages use style attributes and onclick; Astro's view transitions router also inserts an empty
   # data: module script to order inline scripts after a navigation. Images are still hotlinked
-  # from other sites (https:) and the ingestion form previews screenshots as blob: URLs. A
-  # hash-based policy is pending (docs/PLAN.md).
+  # from other sites (https:) and the ingestion form previews screenshots as blob: URLs. The admin
+  # pages call Cognito's token and revoke endpoints (connect-src); going to the sign-in page is a
+  # navigation, which connect-src and form-action do not cover. The directives live in csp.json,
+  # which the login CSP test also reads. A hash-based policy is pending (docs/PLAN.md).
   content_security_policy = join("; ", [
-    "default-src 'self'",
-    "script-src 'self' 'unsafe-inline' data:",
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    "font-src 'self' https://fonts.gstatic.com",
-    "img-src 'self' https: data: blob:",
-    "connect-src 'self'",
-    "object-src 'none'",
-    "base-uri 'self'",
-    "form-action 'self'",
-    "frame-ancestors 'none'",
+    for directive in jsondecode(file("${path.module}/csp.json")).directives :
+    replace(directive, "{{COGNITO_DOMAIN}}", local.cognito_domain)
   ])
 }
 
@@ -143,13 +137,14 @@ resource "aws_cloudfront_distribution" "web" {
     }
   }
 
-  # The API, never cached. Only read methods while API Gateway only publishes reads (D79); the
-  # writes arrive with authentication in chunk 5.
+  # The API, never cached. Every method: API Gateway decides which routes exist and which need a
+  # token (CloudFront has no narrower set that includes POST). With caching disabled, the
+  # AllViewerExceptHostHeader policy forwards the Authorization header.
   ordered_cache_behavior {
     path_pattern               = "/api/*"
     target_origin_id           = local.api_origin_id
     viewer_protocol_policy     = "redirect-to-https"
-    allowed_methods            = ["GET", "HEAD", "OPTIONS"]
+    allowed_methods            = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
     cached_methods             = ["GET", "HEAD"]
     compress                   = true
     cache_policy_id            = data.aws_cloudfront_cache_policy.caching_disabled.id

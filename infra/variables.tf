@@ -47,6 +47,21 @@ variable "ecr_images_to_keep" {
   default     = 10
 }
 
+variable "cognito_domain_prefix" {
+  description = <<-EOT
+    Prefix of the Cognito sign-in domain (<prefix>.auth.<region>.amazoncognito.com). Unique per
+    region across all AWS accounts; it may not contain aws, amazon or cognito.
+  EOT
+  type        = string
+  default     = "smol-ivan-recipes"
+}
+
+variable "cognito_refresh_token_days" {
+  description = "Days a refresh token of the web client lasts; then the owner signs in again."
+  type        = number
+  default     = 5
+}
+
 variable "api_throttling_rate_limit" {
   description = "Steady requests per second allowed on the API stage."
   type        = number

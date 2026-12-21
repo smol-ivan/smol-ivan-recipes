@@ -390,9 +390,9 @@ jobs:
           for _ in $(seq 1 18); do
             if curl -sf --max-time 25 "${API_URL%/}/health"; then
               echo
-              # Routes that are not published must not exist.
+              # Protected routes exist and refuse a request without a token (Cognito authorizer).
               code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 25 "${API_URL%/}/ingredients")"
-              [ "$code" = "404" ] || { echo "::error::GET /ingredients answered $code, expected 404"; exit 1; }
+              [ "$code" = "401" ] || { echo "::error::GET /ingredients answered $code, expected 401"; exit 1; }
               exit 0
             fi
             sleep 5
@@ -433,13 +433,19 @@ jobs:
       WEB_URL: ${{ vars.WEB_URL }}
       # The browser reaches the API on the site's own origin, through CloudFront (no CORS).
       PUBLIC_API_URL: /api
+      # Sign-in of the admin pages (Terraform outputs; the web client is public, no secret).
+      PUBLIC_COGNITO_DOMAIN: ${{ vars.COGNITO_DOMAIN }}
+      PUBLIC_COGNITO_CLIENT_ID: ${{ vars.COGNITO_CLIENT_ID }}
+      PUBLIC_COGNITO_ISSUER: ${{ vars.COGNITO_ISSUER }}
     steps:
       - name: Repository variables are set
         run: |
           missing=0
-          for name in API_URL WEB_BUCKET CLOUDFRONT_DISTRIBUTION_ID WEB_URL; do
+          # Without the Cognito ones the build would have no sign-in (as in local development).
+          for name in API_URL WEB_BUCKET CLOUDFRONT_DISTRIBUTION_ID WEB_URL \
+            PUBLIC_COGNITO_DOMAIN PUBLIC_COGNITO_CLIENT_ID PUBLIC_COGNITO_ISSUER; do
             if [ -z "${!name}" ]; then
-              echo "::error::The $name repository variable is not set (Terraform outputs, see the README)."
+              echo "::error::$name is not set: set its repository variable (${name#PUBLIC_}) from the Terraform outputs (see the README)."
               missing=1
             fi
           done
@@ -539,8 +545,9 @@ jobs:
           esac
 
           expect 404 "/no-existe-$GITHUB_SHA"
-          # Not published until authentication exists (D79).
-          expect 404 /api/ingredients
+          # A protected route through CloudFront: it exists and needs a token.
+          expect 401 /api/ingredients
+          expect 200 /admin/callback
           exit "$failed"
 
       # Assets that the new build no longer references; nothing new is uploaded here.

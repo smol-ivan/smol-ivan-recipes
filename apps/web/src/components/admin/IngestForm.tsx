@@ -2,10 +2,16 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { AdminApiError, ingestRecipe } from '../../lib/admin-api';
 import { detailHref, failureReason } from '../../lib/ingest-attempts';
 import { stashProposal } from '../../lib/ingest-proposal';
+import {
+  formatBytes,
+  MAX_INPUT_BYTES,
+  MAX_SIDE_PX,
+  MAX_TOTAL_BYTES,
+  shrinkImage,
+} from '../../lib/shrink-image';
 import { buttonClass, Field, Icon, inputClass, labelClass, messageOf, textareaClass } from './ui';
 
 const MAX_IMAGES = 5;
-const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 const MAX_TEXT_CHARS = 20_000;
 const ACCEPTED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
@@ -30,6 +36,8 @@ export default function IngestForm() {
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<IngestFailure | null>(null);
   const [imageErrors, setImageErrors] = useState<string[]>([]);
+  // Images being reduced in the browser, not yet in the list.
+  const [shrinking, setShrinking] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const imagesRef = useRef<Picked[]>([]);
   imagesRef.current = images;
@@ -40,25 +48,39 @@ export default function IngestForm() {
     [],
   );
 
-  function addFiles(files: FileList | File[]) {
+  async function addFiles(files: FileList | File[]) {
     const problems: string[] = [];
-    const accepted: Picked[] = [];
+    const picked: File[] = [];
     for (const file of Array.from(files)) {
       if (!ACCEPTED_TYPES.includes(file.type)) {
         problems.push(`«${file.name}» no es una imagen JPG, PNG o WebP.`);
-      } else if (file.size > MAX_IMAGE_BYTES) {
-        problems.push(`«${file.name}» pesa más de ${MAX_IMAGE_BYTES / 1024 / 1024} MB.`);
-      } else if (images.length + accepted.length >= MAX_IMAGES) {
+      } else if (file.size > MAX_INPUT_BYTES) {
+        problems.push(`«${file.name}» pesa más de ${formatBytes(MAX_INPUT_BYTES)}.`);
+      } else if (imagesRef.current.length + shrinking + picked.length >= MAX_IMAGES) {
         problems.push(`Máximo ${MAX_IMAGES} imágenes: «${file.name}» no se agregó.`);
       } else {
-        accepted.push({
-          key: `${file.name}-${file.size}-${file.lastModified}-${accepted.length}`,
-          file,
-          previewUrl: URL.createObjectURL(file),
-        });
+        picked.push(file);
       }
     }
     setImageErrors(problems);
+    if (picked.length === 0) return;
+
+    setShrinking((count) => count + picked.length);
+    const accepted: Picked[] = [];
+    for (const [index, original] of picked.entries()) {
+      try {
+        const file = await shrinkImage(original);
+        accepted.push({
+          key: `${original.name}-${original.size}-${original.lastModified}-${index}`,
+          file,
+          previewUrl: URL.createObjectURL(file),
+        });
+      } catch {
+        problems.push(`«${original.name}» no se pudo leer como imagen.`);
+      }
+    }
+    setShrinking((count) => count - picked.length);
+    setImageErrors([...problems]);
     if (accepted.length > 0) setImages((current) => [...current, ...accepted]);
   }
 
@@ -71,11 +93,14 @@ export default function IngestForm() {
     setImageErrors([]);
   }
 
+  const totalBytes = images.reduce((sum, image) => sum + image.file.size, 0);
+  const tooHeavy = mode === 'images' && totalBytes > MAX_TOTAL_BYTES;
   const hasContent = mode === 'text' ? text.trim().length > 0 : images.length > 0;
+  const canSubmit = hasContent && !processing && !tooHeavy && shrinking === 0;
 
   async function process(event: Event) {
     event.preventDefault();
-    if (!hasContent || processing) return;
+    if (!canSubmit) return;
     setProcessing(true);
     setError(null);
     try {
@@ -155,7 +180,7 @@ export default function IngestForm() {
             onDrop={(e) => {
               e.preventDefault();
               setDragging(false);
-              if (e.dataTransfer?.files) addFiles(e.dataTransfer.files);
+              if (e.dataTransfer?.files) void addFiles(e.dataTransfer.files);
             }}
           >
             <Icon name="cloud_upload" class="!text-4xl text-secondary" />
@@ -163,8 +188,8 @@ export default function IngestForm() {
               Arrastra hasta {MAX_IMAGES} capturas aquí
             </p>
             <p class="font-mono text-label-sm text-secondary">
-              JPG, PNG o WebP de hasta {MAX_IMAGE_BYTES / 1024 / 1024} MB. Se reducen en el servidor
-              y no se guardan.
+              JPG, PNG o WebP. Se reducen en tu navegador a {MAX_SIDE_PX} px por el lado mayor
+              (hasta {formatBytes(MAX_TOTAL_BYTES)} entre todas) y no se guardan.
             </p>
             <input
               ref={fileInput}
@@ -173,7 +198,7 @@ export default function IngestForm() {
               accept={ACCEPTED_TYPES.join(',')}
               multiple
               onChange={(e) => {
-                if (e.currentTarget.files) addFiles(e.currentTarget.files);
+                if (e.currentTarget.files) void addFiles(e.currentTarget.files);
                 // Allow picking the same file again after removing it.
                 e.currentTarget.value = '';
               }}
@@ -182,11 +207,31 @@ export default function IngestForm() {
               type="button"
               class={buttonClass('ghost')}
               onClick={() => fileInput.current?.click()}
-              disabled={processing || images.length >= MAX_IMAGES}
+              disabled={processing || images.length + shrinking >= MAX_IMAGES}
             >
               Examinar archivos
             </button>
           </div>
+
+          {shrinking > 0 && (
+            <p role="status" class="inline-flex items-center gap-2 font-mono text-label-sm">
+              <Icon name="progress_activity" class="animate-spin" />
+              Reduciendo {shrinking === 1 ? 'la imagen' : `${shrinking} imágenes`}…
+            </p>
+          )}
+
+          {images.length > 0 && (
+            <p class={`font-mono text-label-sm ${tooHeavy ? 'text-error' : 'text-secondary'}`}>
+              {formatBytes(totalBytes)} de {formatBytes(MAX_TOTAL_BYTES)}
+            </p>
+          )}
+
+          {tooHeavy && (
+            <p role="alert" class="text-body-sm text-error">
+              Las capturas pesan {formatBytes(totalBytes)} juntas; el máximo es{' '}
+              {formatBytes(MAX_TOTAL_BYTES)}. Quita alguna antes de procesar.
+            </p>
+          )}
 
           {imageErrors.length > 0 && (
             <ul role="alert" class="text-body-sm text-error">
@@ -241,7 +286,7 @@ export default function IngestForm() {
           {processing && (
             <p role="status" class="inline-flex items-center gap-2 font-mono text-label-md">
               <Icon name="progress_activity" class="animate-spin" />
-              Leyendo la receta con IA… puede tardar hasta un minuto.
+              Leyendo la receta con IA… puede tardar hasta medio minuto.
             </p>
           )}
           {error && (
@@ -261,7 +306,7 @@ export default function IngestForm() {
         <button
           type="submit"
           class={`${buttonClass('primary')} h-11 w-full px-6 sm:w-auto`}
-          disabled={!hasContent || processing}
+          disabled={!canSubmit}
         >
           {processing ? 'Procesando…' : 'Procesar'}
           {!processing && <Icon name="arrow_forward" />}

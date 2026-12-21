@@ -1,13 +1,24 @@
 ---
 import { ClientRouter } from 'astro:transitions';
+import {
+  PUBLIC_COGNITO_CLIENT_ID,
+  PUBLIC_COGNITO_DOMAIN,
+  PUBLIC_COGNITO_ISSUER,
+} from 'astro:env/client';
 import '../styles/global.css';
 
-// Private tools (D34). No public page links here; real sign-in arrives in Phase 5.
+// Private tools (D34), behind Cognito sign-in (src/lib/auth.ts). No public page links here.
 interface Props {
   title: string;
+  /** The sign-in callback: no navigation and no session check (it is creating the session). */
+  bare?: boolean;
 }
 
-const { title } = Astro.props;
+const { title, bare = false } = Astro.props;
+// Same rule as authEnabled in src/lib/auth.ts. The content stays hidden until the browser
+// confirms the session (or goes to the sign-in page), so nothing flashes before the redirect.
+const gated =
+  !bare && Boolean(PUBLIC_COGNITO_CLIENT_ID && PUBLIC_COGNITO_DOMAIN && PUBLIC_COGNITO_ISSUER);
 const currentPath = Astro.url.pathname.replace(/\/$/, '') || '/';
 
 const links = [
@@ -47,25 +58,69 @@ const links = [
         <a href="/admin" class="font-mono text-body-md font-bold tracking-tight text-on-surface">
           RECETARIO <span class="text-primary">· ADMIN</span>
         </a>
-        <nav aria-label="Administración" class="flex items-center gap-6 font-mono text-label-md">
-          {links.map(({ href, label }) => (
-            <a
-              href={href}
-              aria-current={currentPath === href ? 'page' : undefined}
-              class="uppercase tracking-wider text-secondary hover:text-primary aria-[current=page]:text-primary"
-            >
-              {label}
+        {!bare && (
+          <nav aria-label="Administración" class="flex items-center gap-6 font-mono text-label-md">
+            {links.map(({ href, label }) => (
+              <a
+                href={href}
+                aria-current={currentPath === href ? 'page' : undefined}
+                class="uppercase tracking-wider text-secondary hover:text-primary aria-[current=page]:text-primary"
+              >
+                {label}
+              </a>
+            ))}
+            <a href="/" class="uppercase tracking-wider text-outline hover:text-primary">
+              Ver sitio ↗
             </a>
-          ))}
-          <a href="/" class="uppercase tracking-wider text-outline hover:text-primary">
-            Ver sitio ↗
-          </a>
-        </nav>
+            <span
+              data-session
+              hidden
+              class="flex items-center gap-3 border-l border-outline-variant pl-6"
+            >
+              <span data-session-email class="normal-case text-secondary"></span>
+              <button
+                type="button"
+                data-sign-out
+                class="uppercase tracking-wider text-outline hover:text-primary cursor-pointer"
+              >
+                Cerrar sesión
+              </button>
+            </span>
+          </nav>
+        )}
       </div>
     </header>
 
-    <main class="flex-1 w-full max-w-[1200px] mx-auto px-6 md:px-12 py-8 md:py-10">
+    <main
+      data-auth-gate={gated ? '' : undefined}
+      hidden={gated}
+      class="flex-1 w-full max-w-[1200px] mx-auto px-6 md:px-12 py-8 md:py-10"
+    >
       <slot />
     </main>
   </body>
 </html>
+
+<script>
+  import { ensureSession, signOut } from '../lib/auth';
+
+  // On every page, also after a view-transition navigation: confirm the session (or go to the
+  // sign-in page and come back here), then show the content and who is signed in.
+  async function guard() {
+    const gate = document.querySelector<HTMLElement>('[data-auth-gate]');
+    if (!gate) return;
+    const email = await ensureSession();
+    gate.hidden = false;
+    const session = document.querySelector<HTMLElement>('[data-session]');
+    const emailBox = document.querySelector<HTMLElement>('[data-session-email]');
+    if (session && emailBox) {
+      emailBox.textContent = email ?? '';
+      session.hidden = false;
+    }
+  }
+
+  document.addEventListener('astro:page-load', () => void guard());
+  document.addEventListener('click', (event) => {
+    if ((event.target as Element | null)?.closest('[data-sign-out]')) void signOut();
+  });
+</script>

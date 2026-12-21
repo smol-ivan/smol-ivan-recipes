@@ -1,8 +1,9 @@
 from typing import Annotated, Any
 
-from fastapi import APIRouter, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.responses import JSONResponse
 
+from app.auth import UNAUTHORIZED, require_user
 from app.db import SessionDep
 from app.models.enums import IngredientSource
 from app.repositories import ConflictError
@@ -14,7 +15,12 @@ from app.schemas.ingredient import (
     IngredientUpdate,
 )
 
-router = APIRouter(prefix="/ingredients", tags=["ingredients"])
+router = APIRouter(
+    prefix="/ingredients",
+    tags=["ingredients"],
+    dependencies=[Depends(require_user)],
+    responses=UNAUTHORIZED,
+)
 
 _NOT_FOUND: dict[int | str, dict[str, Any]] = {
     status.HTTP_404_NOT_FOUND: {"description": "No ingredient has this id."}

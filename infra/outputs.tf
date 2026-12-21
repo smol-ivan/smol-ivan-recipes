@@ -49,6 +49,26 @@ output "web_bucket_name" {
   value       = aws_s3_bucket.web.bucket
 }
 
+output "cognito_user_pool_id" {
+  description = "Cognito user pool ID (for the admin-create-user command in the README)."
+  value       = aws_cognito_user_pool.users.id
+}
+
+output "cognito_client_id" {
+  description = "Public app client of the site: set it as the COGNITO_CLIENT_ID repository variable."
+  value       = aws_cognito_user_pool_client.web.id
+}
+
+output "cognito_domain" {
+  description = "Managed login domain: set it as the COGNITO_DOMAIN repository variable."
+  value       = local.cognito_domain
+}
+
+output "cognito_issuer" {
+  description = "Token issuer: set it as the COGNITO_ISSUER repository variable."
+  value       = local.cognito_issuer
+}
+
 output "cloudfront_distribution_id" {
   description = "CloudFront distribution ID: set it as the CLOUDFRONT_DISTRIBUTION_ID repository variable."
   value       = aws_cloudfront_distribution.web.id
