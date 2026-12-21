@@ -1,6 +1,7 @@
 /**
  * Browser client for the recipes API, used by the admin islands (/admin). The base URL comes from
- * PUBLIC_API_URL; the API must allow this site's origin in CORS_ORIGINS.
+ * PUBLIC_API_URL: an absolute URL (locally, where the API must allow this site's origin in
+ * CORS_ORIGINS) or a path on this same origin (`/api` behind CloudFront, no CORS).
  *
  * There is no authentication yet (Phase 5): every write is open, and only runs locally.
  */
@@ -170,6 +171,15 @@ interface RequestOptions {
   timeoutMs?: number;
 }
 
+/**
+ * `path` (`/recipes?...`) under PUBLIC_API_URL, keeping the base's own path: `new URL(path, base)`
+ * would drop the `/api` of `/api` or `https://host/api`, and a relative base needs this origin.
+ */
+function apiUrl(path: string): URL {
+  const base = new URL(PUBLIC_API_URL, window.location.origin);
+  return new URL(base.pathname.replace(/\/$/, '') + path, base);
+}
+
 /** A JSON body, or a FormData (multipart: the browser sets the Content-Type with its boundary). */
 async function request<T>(
   method: string,
@@ -177,7 +187,7 @@ async function request<T>(
   body?: unknown,
   { timeoutMs }: RequestOptions = {},
 ): Promise<T> {
-  const url = new URL(path, PUBLIC_API_URL);
+  const url = apiUrl(path);
   const isForm = body instanceof FormData;
   let response: Response;
   try {
