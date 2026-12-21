@@ -4,8 +4,14 @@ on:
   push:
     branches: [main]
   pull_request:
-  # Manual run, used for the first migration against the empty Neon database (see the README).
+  # Manual run, used for the first migration against the empty Neon database and for the first
+  # image push (see the README).
   workflow_dispatch:
+    inputs:
+      deploy_api:
+        description: Also build and push the API image, and deploy it if the function exists
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -31,6 +37,7 @@ jobs:
       api: ${{ steps.filter.outputs.api }}
       infra: ${{ steps.filter.outputs.infra }}
       migrations: ${{ steps.filter.outputs.migrations }}
+      api_code: ${{ steps.filter.outputs.api_code }}
     steps:
       - uses: actions/checkout@v4
 
@@ -59,6 +66,9 @@ jobs:
               - '.github/workflows/ci.yml'
             migrations:
               - 'services/api/alembic/**'
+            # Only API code triggers a deploy, not a change to this workflow.
+            api_code:
+              - 'services/api/**'
 
   web:
     name: Web (lint, check, build)
@@ -273,3 +283,110 @@ jobs:
           echo "::add-mask::$DATABASE_URL"
           export DATABASE_URL
           uv run alembic upgrade head
+
+  # Builds the Lambda image on an arm64 runner, pushes it to ECR tagged with the commit SHA,
+  # updates the function, waits until it is ready and smoke-tests the public URL. It runs after
+  # the migration (never in parallel with it) and only if the API checks passed.
+  deploy-api:
+    name: Deploy API (prod)
+    needs: [changes, api, migrate]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main'
+      && (needs.api.result == 'success' || needs.api.result == 'skipped')
+      && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped')
+      && ((github.event_name == 'push' && needs.changes.outputs.api_code == 'true')
+      || (github.event_name == 'workflow_dispatch' && inputs.deploy_api))
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      id-token: write
+    # One deploy at a time, and never cancelled halfway.
+    concurrency:
+      group: deploy-api-prod
+      cancel-in-progress: false
+    env:
+      AWS_REGION: us-west-2
+      ECR_REPOSITORY: smol-ivan-recipes/prod/api
+      FUNCTION_NAME: smol-ivan-recipes-prod-api
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - uses: aws-actions/amazon-ecr-login@v2
+        id: ecr
+
+      - uses: docker/setup-buildx-action@v3
+
+      # Tags are immutable: re-running a commit that was already pushed must not push again.
+      - name: Is the image already in ECR?
+        id: image
+        run: |
+          if aws ecr describe-images --repository-name "$ECR_REPOSITORY" \
+            --image-ids imageTag="$GITHUB_SHA" > /dev/null 2>&1; then
+            echo "pushed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Lambda accepts neither OCI indexes nor attestation manifests: provenance and SBOM off.
+      - name: Build and push (arm64)
+        if: steps.image.outputs.pushed != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: services/api
+          target: lambda
+          platforms: linux/arm64
+          provenance: false
+          sbom: false
+          push: true
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # The function does not exist until the owner applies Terraform with this image's tag.
+      - name: Does the function exist?
+        id: function
+        run: |
+          if aws lambda get-function --function-name "$FUNCTION_NAME" > /dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Image $GITHUB_SHA pushed. The function does not exist yet: apply Terraform with api_image_tag=$GITHUB_SHA (see the README)."
+          fi
+
+      - name: Update the function
+        if: steps.function.outputs.exists == 'true'
+        run: |
+          aws lambda update-function-code \
+            --function-name "$FUNCTION_NAME" \
+            --image-uri "${{ steps.ecr.outputs.registry }}/$ECR_REPOSITORY:$GITHUB_SHA" \
+            --query LastUpdateStatus --output text
+          aws lambda wait function-updated-v2 --function-name "$FUNCTION_NAME"
+
+      # The first request may wake up Neon: retry for up to 90 s.
+      - name: Smoke test GET /health
+        if: steps.function.outputs.exists == 'true'
+        env:
+          # Repository variable (not a secret): the api_url output of Terraform.
+          API_URL: ${{ vars.API_URL }}
+        run: |
+          if [ -z "$API_URL" ]; then
+            echo "::error::The API_URL repository variable is not set (Terraform output api_url)."
+            exit 1
+          fi
+          for _ in $(seq 1 18); do
+            if curl -sf --max-time 25 "${API_URL%/}/health"; then
+              echo
+              # Routes that are not published must not exist.
+              code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 25 "${API_URL%/}/ingredients")"
+              [ "$code" = "404" ] || { echo "::error::GET /ingredients answered $code, expected 404"; exit 1; }
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::GET /health did not answer 200 within 90 s"
+          exit 1
