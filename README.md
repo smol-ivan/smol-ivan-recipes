@@ -114,7 +114,9 @@ pnpm dev                                 # Astro dev server on http://localhost:
 ```
 
 `API_URL` (the API for the build) and `PUBLIC_API_URL` (the API as the browser reaches it) are
-required; a missing or malformed value stops the build with a clear error.
+required; a missing or malformed value stops the build with a clear error. `PUBLIC_API_URL` is an
+absolute URL locally and the path `/api` in production, where CloudFront serves the API on the
+site's own origin.
 
 The private tools live under `/admin`, and no public page links to them: the recipe list with
 drafts, the editor (`/admin/editar`, or `/admin/editar?slug=...` to edit) and the AI ingestion
@@ -371,16 +373,17 @@ CI runs the web job when the frontend, root tooling or the API changes, and the 
 Infrastructure lives in [`infra/`](infra) (Terraform, one environment: `prod`). The shared pieces
 (state bucket, GitHub OIDC provider, Route 53 zone, budget) come from
 [smol-ivan/smol-ivan-infra](https://github.com/smol-ivan/smol-ivan-infra) through SSM parameters under
-`/shared/`. So far this repository deploys the database, its secrets and the API; the frontend and
-authentication follow in later chunks (see [`docs/PLAN.md`](docs/PLAN.md)).
+`/shared/`. So far this repository deploys the database, its secrets, the API and the static site;
+authentication follows in a later chunk (see [`docs/PLAN.md`](docs/PLAN.md)).
 
-| What                  | Where                                                                                |
-| --------------------- | ------------------------------------------------------------------------------------ |
-| Postgres              | Neon project in `aws-us-west-2` (free plan, scales to zero after 5 min)              |
-| `DATABASE_URL`        | SSM `SecureString` `/smol-ivan-recipes/prod/database-url`                            |
-| `USDA_API_KEY`        | SSM `SecureString` `/smol-ivan-recipes/prod/usda-api-key`                            |
-| API                   | ECR + Lambda (arm64, Lambda Web Adapter) behind an HTTP API: read-only routes only   |
-| GitHub Actions (OIDC) | Role `smol-ivan-recipes-prod-github-actions`: `main` only; migrations and API deploy |
+| What                  | Where                                                                              |
+| --------------------- | ---------------------------------------------------------------------------------- |
+| Postgres              | Neon project in `aws-us-west-2` (free plan, scales to zero after 5 min)            |
+| `DATABASE_URL`        | SSM `SecureString` `/smol-ivan-recipes/prod/database-url`                          |
+| `USDA_API_KEY`        | SSM `SecureString` `/smol-ivan-recipes/prod/usda-api-key`                          |
+| API                   | ECR + Lambda (arm64, Lambda Web Adapter) behind an HTTP API: read-only routes only |
+| Site                  | Private S3 bucket behind CloudFront (Origin Access Control); the API under `/api`  |
+| GitHub Actions (OIDC) | Role `smol-ivan-recipes-prod-github-actions`: `main` only; migrations and deploys  |
 
 The Neon connection string reaches SSM through a write-only argument, so it is never in the
 Terraform state. Neither Terraform nor this repository holds any secret value.
@@ -458,6 +461,53 @@ new code, so it must be backward compatible.
 Rotating the database password: change the role in Neon, then raise `value_wo_version` in
 `infra/parameters.tf` and apply. Terraform cannot see write-only values, so the version is what
 tells it to push a new one.
+
+### Deploying the web: your steps, in order
+
+One CloudFront distribution serves the static site from a private S3 bucket and the API under
+`/api`, so the browser talks to a single origin and needs no CORS. Until the own subdomain is
+connected, the site lives on its `cloudfront.net` domain.
+
+- **Pages.** Astro builds `/recetas/<slug>/index.html`, and S3 behind Origin Access Control does
+  not resolve index documents: a CloudFront Function (`infra/cloudfront-functions/`) maps `/`,
+  `/recetas/<slug>/` and `/recetas/<slug>` to their `index.html`.
+- **API.** `/api/*` goes to API Gateway uncached, with every viewer header except `Host`, and a
+  second function drops the `/api` prefix (`/api/recipes` reaches the API as `/recipes`). The
+  build still fetches the recipes straight from API Gateway (`API_URL`).
+- **Errors.** A missing page answers `404.html` with status 404. CloudFront error pages cover the
+  whole distribution, so an API 404 through `/api` also comes back with that HTML body (same
+  status). CloudFront may list the bucket, which makes a missing object a 404 rather than a 403,
+  so only 404 is mapped and the API's 401/403 pass through.
+- **Caching.** Hashed assets (`_astro/`) are cached for a year (`immutable`). HTML and the rest
+  are revalidated by browsers on every visit (`max-age=0`) and kept by CloudFront (`s-maxage`)
+  until each deploy invalidates `/*`, a single path of the 1,000 free invalidation paths a month.
+- **Headers.** HSTS, `nosniff`, `X-Frame-Options: DENY`, `strict-origin-when-cross-origin` and a
+  basic Content-Security-Policy (see `infra/cloudfront.tf`).
+
+From `infra/`, with the API already deployed:
+
+1. **Create the bucket, the distribution and the CI permissions** (the distribution takes a few
+   minutes). Do it before merging: the deploy job runs on the push to `main`.
+   ```sh
+   terraform plan
+   terraform apply
+   ```
+2. **Tell GitHub where to deploy** (repository variables, not secrets):
+   ```sh
+   gh variable set WEB_BUCKET --body "$(terraform output -raw web_bucket_name)"
+   gh variable set CLOUDFRONT_DISTRIBUTION_ID --body "$(terraform output -raw cloudfront_distribution_id)"
+   gh variable set WEB_URL --body "$(terraform output -raw web_url)"
+   ```
+3. **Deploy.** Merge to `main`: a push that changes `apps/web` runs the `deploy-web` job. By hand:
+   `gh workflow run ci.yml --ref main -f deploy_web=true`.
+4. **Check** the site at `terraform output -raw web_url`.
+
+The `deploy-web` job builds against the production API with `PUBLIC_API_URL=/api`, uploads
+`_astro/` first and then the rest with `--delete`, invalidates `/*`, and smoke-tests through
+CloudFront: `/` and a recipe page answer 200 (the recipe check is skipped while nothing is
+published), `/api/health` answers 200 with JSON, a missing path and `/api/ingredients` (not
+published) answer 404. Assets the new build no longer uses are deleted last. It also runs after
+every successful API deploy, since the pages are built from the API.
 
 ### Checking the Terraform code
 
