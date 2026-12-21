@@ -1,0 +1,7 @@
+# Copy to backend.hcl (git-ignored) and replace <account_id>.
+# The bucket is created by smol-ivan/smol-ivan-infra (SSM: /shared/terraform/state_bucket).
+bucket       = "smol-ivan-tfstate-<account_id>"
+key          = "recipes/prod/terraform.tfstate"
+region       = "us-west-2"
+use_lockfile = true
+encrypt      = true

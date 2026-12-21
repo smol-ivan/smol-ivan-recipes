@@ -226,23 +226,23 @@ https://fdc.nal.usda.gov/api-key-signup in `USDA_API_KEY` (API only; it never re
 All settings come from environment variables (a local `.env` file is also read). See
 [`services/api/.env.example`](services/api/.env.example) for the full list.
 
-| Variable             | Default       | Description                                                       |
-| -------------------- | ------------- | ----------------------------------------------------------------- |
-| `DATABASE_URL`       | required      | Postgres URL; `postgresql://` is converted to `+asyncpg`          |
-| `DB_POOL_SIZE`       | `2`           | Connections kept in the pool                                      |
-| `DB_MAX_OVERFLOW`    | `3`           | Extra connections allowed above the pool size                     |
-| `DB_POOL_TIMEOUT`    | `30`          | Seconds to wait for a free pooled connection                      |
-| `DB_CONNECT_TIMEOUT` | `15`          | Seconds to wait for a new connection (serverless cold start)      |
-| `DB_POOL_RECYCLE`    | `300`         | Seconds before a pooled connection is replaced                    |
-| `DB_USE_NULL_POOL`   | `false`       | Open one connection per request instead of pooling                |
-| `LOG_LEVEL`          | `INFO`        | Python log level                                                  |
-| `APP_ENV`            | `development` | Deployment environment; `production` makes the seed refuse to run |
-| `CORS_ORIGINS`       | empty         | Browser origins allowed to call the API, comma separated          |
-| `USDA_API_KEY`       | empty         | USDA FoodData Central key; empty disables the nutrient search     |
-| `BEDROCK_REGION`     | `us-west-2`   | AWS region of Amazon Bedrock (Oregon)                             |
-| `BEDROCK_MODEL_ID`   | see below     | Inference profile id of the Claude model used for ingestion       |
-| `INGEST_MAX_TOKENS`  | `4096`        | Cap on the model's output tokens per call                         |
-| `INGEST_TIMEOUT_S`   | `60`          | Seconds to wait for the model                                     |
+| Variable             | Default       | Description                                                               |
+| -------------------- | ------------- | ------------------------------------------------------------------------- |
+| `DATABASE_URL`       | required      | Postgres URL; `postgresql://` becomes `+asyncpg`, `sslmode` becomes `ssl` |
+| `DB_POOL_SIZE`       | `2`           | Connections kept in the pool                                              |
+| `DB_MAX_OVERFLOW`    | `3`           | Extra connections allowed above the pool size                             |
+| `DB_POOL_TIMEOUT`    | `30`          | Seconds to wait for a free pooled connection                              |
+| `DB_CONNECT_TIMEOUT` | `15`          | Seconds to wait for a new connection (serverless cold start)              |
+| `DB_POOL_RECYCLE`    | `300`         | Seconds before a pooled connection is replaced                            |
+| `DB_USE_NULL_POOL`   | `false`       | Open one connection per request instead of pooling                        |
+| `LOG_LEVEL`          | `INFO`        | Python log level                                                          |
+| `APP_ENV`            | `development` | Deployment environment; `production` makes the seed refuse to run         |
+| `CORS_ORIGINS`       | empty         | Browser origins allowed to call the API, comma separated                  |
+| `USDA_API_KEY`       | empty         | USDA FoodData Central key; empty disables the nutrient search             |
+| `BEDROCK_REGION`     | `us-west-2`   | AWS region of Amazon Bedrock (Oregon)                                     |
+| `BEDROCK_MODEL_ID`   | see below     | Inference profile id of the Claude model used for ingestion               |
+| `INGEST_MAX_TOKENS`  | `4096`        | Cap on the model's output tokens per call                                 |
+| `INGEST_TIMEOUT_S`   | `60`          | Seconds to wait for the model                                             |
 
 `INGEST_MAX_TEXT_CHARS`, `INGEST_MAX_IMAGES`, `INGEST_MAX_IMAGE_BYTES` and `INGEST_IMAGE_MAX_SIDE`
 (in `.env.example`) limit what `POST /ingest` accepts.
@@ -364,6 +364,77 @@ CI runs the web job when the frontend, root tooling or the API changes, and the 
 `services/api` changes. The web job starts Postgres and the API with the seed data, fails if
 `api.gen.ts` is out of date, and then lints, type-checks and builds the site.
 
+## Deployment
+
+Infrastructure lives in [`infra/`](infra) (Terraform, one environment: `prod`). The shared pieces
+(state bucket, GitHub OIDC provider, Route 53 zone, budget) come from
+[smol-ivan/smol-ivan-infra](https://github.com/smol-ivan/smol-ivan-infra) through SSM parameters under
+`/shared/`. So far this repository deploys the database and its secrets; the API, the frontend and
+authentication follow in later chunks (see [`docs/PLAN.md`](docs/PLAN.md)).
+
+| What                  | Where                                                                                |
+| --------------------- | ------------------------------------------------------------------------------------ |
+| Postgres              | Neon project in `aws-us-west-2` (free plan, scales to zero after 5 min)              |
+| `DATABASE_URL`        | SSM `SecureString` `/smol-ivan-recipes/prod/database-url`                            |
+| `USDA_API_KEY`        | SSM `SecureString` `/smol-ivan-recipes/prod/usda-api-key`                            |
+| GitHub Actions (OIDC) | Role `smol-ivan-recipes-prod-github-actions`: `main` only, reads `database-url` only |
+
+The Neon connection string reaches SSM through a write-only argument, so it is never in the
+Terraform state. Neither Terraform nor this repository holds any secret value.
+
+### First deployment: your steps, in order
+
+Terraform and tflint come from the Nix dev shell. `terraform apply` is always run by you, never by
+an agent or by CI.
+
+1. **Credentials.** Create a Neon [organization API key](https://neon.com/docs/manage/api-keys) and
+   put it in `.envrc.local` (git-ignored): `export NEON_API_KEY=...`. Then `direnv reload` and
+   `aws sso login`.
+2. **Configuration.** From `infra/`:
+   ```sh
+   cp backend.hcl.example backend.hcl            # set <account_id> in the bucket name
+   cp terraform.tfvars.example terraform.tfvars  # set your Neon org_id (org-...)
+   terraform init -backend-config=backend.hcl
+   terraform plan
+   ```
+3. **Apply, in two steps.** The connection string is read with an ephemeral resource while planning,
+   before the role exists, so create the project and role first:
+   ```sh
+   terraform apply -target=neon_role.app
+   terraform apply
+   ```
+4. **Tell GitHub which role to use** (a repository variable, not a secret):
+   ```sh
+   gh variable set AWS_ROLE_ARN --body "$(terraform output -raw github_actions_role_arn)"
+   ```
+5. **USDA key.** Terraform creates the parameter with a placeholder and then ignores its value. Set
+   the real key (the API treats the placeholder as a key until you do):
+   ```sh
+   aws ssm put-parameter --name /smol-ivan-recipes/prod/usda-api-key \
+     --type SecureString --overwrite --value "<your key>"
+   ```
+6. **First migration.** Merge this branch to `main`, then run the CI workflow by hand on `main`:
+   GitHub → Actions → CI → Run workflow (or `gh workflow run ci.yml --ref main`). The migrate job
+   assumes the role, reads `DATABASE_URL` from SSM and runs
+   `alembic upgrade head` against the empty database. It never prints the URL. After that it runs
+   by itself on every push to `main` that changes `services/api/alembic/`. The seed is never run
+   in production; recipes are loaded later from a backup (`python -m app.backup import`).
+
+Rotating the database password: change the role in Neon, then raise `value_wo_version` in
+`infra/parameters.tf` and apply. Terraform cannot see write-only values, so the version is what
+tells it to push a new one.
+
+### Checking the Terraform code
+
+```sh
+cd infra
+terraform fmt -recursive -check
+terraform init -backend=false && terraform validate
+tflint --init && tflint
+```
+
+CI runs the same three checks on every pull request that touches `infra/`.
+
 ## Roadmap
 
 - **Phase 0: Cleanup and foundations.** Monorepo layout, lint and format tooling, CI, docs.
@@ -377,8 +448,8 @@ CI runs the web job when the frontend, root tooling or the API changes, and the 
   ingredients; JSON backup.
 - **Phase 4: Meal prep.** Cooking blocks, dishes and servings per block, aggregated shopping lists,
   and fridge and freezer shelf life.
-- **Phase 5: Deployment.** Choose the database (Aurora Serverless v2 or Neon), write the Terraform
-  for the whole stack, set up CD with GitHub Actions and OIDC, real authentication, screenshot
-  storage in S3, and add alarms and a budget.
+- **Phase 5: Deployment.** Neon as the database (chosen over Aurora Serverless v2), the Terraform
+  for the whole stack in chunks (database and secrets first), CD with GitHub Actions and OIDC, real
+  authentication, screenshot storage in S3, alarms and a budget.
 
 Later: uBite consuming the API, and an MCP server for the personal agent.

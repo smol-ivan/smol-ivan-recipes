@@ -4,19 +4,24 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Manual run, used for the first migration against the empty Neon database (see the README).
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Never cancel a run on main: it may be in the middle of a migration.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   # Decide which jobs to run. Jobs that don't apply are skipped, and a skipped job counts as
   # passing if it is ever made a required status check.
   changes:
     name: Detect changes
+    # A manual run has no diff to filter: it only runs the migrate job.
+    if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -24,6 +29,8 @@ jobs:
     outputs:
       web: ${{ steps.filter.outputs.web }}
       api: ${{ steps.filter.outputs.api }}
+      infra: ${{ steps.filter.outputs.infra }}
+      migrations: ${{ steps.filter.outputs.migrations }}
     steps:
       - uses: actions/checkout@v4
 
@@ -47,6 +54,11 @@ jobs:
             api:
               - 'services/api/**'
               - '.github/workflows/ci.yml'
+            infra:
+              - 'infra/**'
+              - '.github/workflows/ci.yml'
+            migrations:
+              - 'services/api/alembic/**'
 
   web:
     name: Web (lint, check, build)
@@ -178,3 +190,86 @@ jobs:
 
       - name: Pytest
         run: uv run pytest
+
+  terraform:
+    name: Terraform (fmt, validate, tflint)
+    needs: changes
+    if: needs.changes.outputs.infra == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.x
+          terraform_wrapper: false
+
+      - uses: terraform-linters/setup-tflint@v4
+        with:
+          tflint_version: v0.65.0
+
+      - name: Format
+        run: terraform fmt -check -recursive -diff
+
+      # No backend and no credentials: validate only needs the provider schemas.
+      - name: Init
+        run: terraform init -backend=false -input=false
+
+      - name: Validate
+        run: terraform validate
+
+      - name: TFLint
+        env:
+          # Downloading the AWS ruleset from GitHub is rate limited without a token.
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          tflint --init
+          tflint
+
+  # Applies the Alembic migrations to the Neon database. Runs after a push to main that changes
+  # them, or by hand (workflow_dispatch) for the first migration. The database URL is read from
+  # SSM with the GitHub OIDC role and never printed.
+  migrate:
+    name: Migrate database (prod)
+    needs: [changes, api]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main'
+      && (needs.api.result == 'success' || needs.api.result == 'skipped')
+      && (github.event_name == 'workflow_dispatch'
+      || (github.event_name == 'push' && needs.changes.outputs.migrations == 'true'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    # One migration at a time, and never cancelled halfway.
+    concurrency:
+      group: migrate-prod
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: services/api/uv.lock
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          # Repository variable (not a secret): the role ARN from the Terraform outputs.
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: us-west-2
+
+      - name: Alembic upgrade head
+        working-directory: services/api
+        run: |
+          uv sync --locked --no-dev
+          DATABASE_URL="$(aws ssm get-parameter \
+            --name /smol-ivan-recipes/prod/database-url \
+            --with-decryption --query Parameter.Value --output text)"
+          # Mask it before anything else can print it.
+          echo "::add-mask::$DATABASE_URL"
+          export DATABASE_URL
+          uv run alembic upgrade head

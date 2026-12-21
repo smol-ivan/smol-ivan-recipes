@@ -2,9 +2,47 @@
 
 from functools import lru_cache
 from typing import Annotated
+from urllib.parse import parse_qsl, urlencode
 
 from pydantic import Field, PostgresDsn, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+# libpq `sslmode` values that asyncpg also understands as its `ssl` argument.
+_SSL_MODES = frozenset({"disable", "allow", "prefer", "require", "verify-ca", "verify-full"})
+
+
+def normalize_database_url(url: str) -> str:
+    """Turn a libpq-style Postgres URL (as Neon and RDS hand it out) into one asyncpg accepts.
+
+    - `postgresql://` and `postgres://` become `postgresql+asyncpg://`.
+    - `sslmode=X` becomes `ssl=X`: SQLAlchemy would pass `sslmode` to asyncpg as a keyword
+      argument and the connection would fail. An explicit `ssl` wins over `sslmode`.
+    - `channel_binding` is dropped: asyncpg has no such argument (Neon adds it to its URLs).
+
+    The rest of the URL, including the password, is left untouched.
+    """
+    for prefix in ("postgresql://", "postgres://"):
+        if url.startswith(prefix):
+            url = "postgresql+asyncpg://" + url.removeprefix(prefix)
+            break
+    if not url.startswith("postgresql+asyncpg://") or "?" not in url:
+        return url
+
+    base, _, query = url.partition("?")
+    params = parse_qsl(query, keep_blank_values=True)
+    names = {name for name, _ in params}
+    result: list[tuple[str, str]] = []
+    for name, value in params:
+        if name == "channel_binding":
+            continue
+        if name == "sslmode":
+            if value not in _SSL_MODES:
+                raise ValueError(f"unsupported sslmode {value!r} in DATABASE_URL")
+            if "ssl" in names:
+                continue
+            name = "ssl"
+        result.append((name, value))
+    return f"{base}?{urlencode(result)}" if result else base
 
 
 class Settings(BaseSettings):
@@ -61,11 +99,9 @@ class Settings(BaseSettings):
     @field_validator("database_url", mode="before")
     @classmethod
     def use_asyncpg_driver(cls, value: object) -> object:
-        """Accept plain postgresql:// URLs (as Neon and RDS hand them out) and select asyncpg."""
+        """Accept URLs as Neon and RDS hand them out (see normalize_database_url)."""
         if isinstance(value, str):
-            for prefix in ("postgresql://", "postgres://"):
-                if value.startswith(prefix):
-                    return "postgresql+asyncpg://" + value.removeprefix(prefix)
+            return normalize_database_url(value)
         return value
 
 
