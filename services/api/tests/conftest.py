@@ -22,15 +22,14 @@ from sqlalchemy import URL, make_url, text
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.pool import NullPool
 
+from app.config import normalize_database_url
+
 
 def _database_urls() -> tuple[URL, URL]:
     raw = os.environ.get(
         "DATABASE_URL", "postgresql+asyncpg://recipes:recipes@localhost:5432/recipes"
     )
-    for prefix in ("postgresql://", "postgres://"):
-        if raw.startswith(prefix):
-            raw = "postgresql+asyncpg://" + raw.removeprefix(prefix)
-    base = make_url(raw)
+    base = make_url(normalize_database_url(raw))
     return base, base.set(database=f"{base.database}_test")
 
 
