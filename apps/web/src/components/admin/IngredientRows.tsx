@@ -207,7 +207,7 @@ export function IngredientRows({
                   <Icon name="auto_awesome" class="text-amber-600" /> «{row.ingredientName}» no está
                   en el catálogo; se creará como «{row.ingest?.canonicalName}».
                   {row.ingest?.estimate
-                    ? ' La IA sugiere nutrientes; confírmalos al crearlo.'
+                    ? ' Búscalo en USDA al crearlo; la IA sugiere nutrientes solo como respaldo.'
                     : ' Créalo o elige uno parecido.'}
                 </p>
                 <button

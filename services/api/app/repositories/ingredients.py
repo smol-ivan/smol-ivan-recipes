@@ -17,10 +17,20 @@ def _escape_like(value: str) -> str:
 
 
 async def search_ingredients(
-    session: AsyncSession, q: str | None, *, limit: int, offset: int
+    session: AsyncSession,
+    q: str | None,
+    *,
+    limit: int,
+    offset: int,
+    sources: list[str] | None = None,
 ) -> list[Ingredient]:
-    """Ingredients whose name or any alias contains ``q``, ignoring case and accents."""
+    """Ingredients whose name or any alias contains ``q``, ignoring case and accents.
+
+    ``sources`` keeps only the ingredients whose nutrients come from one of them.
+    """
     statement = select(Ingredient).order_by(Ingredient.name).limit(limit).offset(offset)
+    if sources:
+        statement = statement.where(Ingredient.source.in_(sources))
     if q and q.strip():
         pattern = func.unaccent(f"%{_escape_like(q.strip())}%")
         aliases = func.unnest(Ingredient.aliases).table_valued("alias").render_derived()

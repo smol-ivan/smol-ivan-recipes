@@ -5,9 +5,16 @@ import {
   recipesUsingIngredient,
   updateIngredient,
 } from '../../lib/admin-api';
-import type { EstimatedNutrition, Ingredient, IngredientCreate } from '../../types/recipe';
+import type {
+  EstimatedNutrition,
+  Ingredient,
+  IngredientCreate,
+  IngredientSource,
+  UsdaFood,
+} from '../../types/recipe';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Modal } from './Modal';
+import { UsdaPanel } from './UsdaPanel';
 import {
   buttonClass,
   Field,
@@ -49,6 +56,8 @@ interface IngredientFormProps {
   initialUnit?: string;
   /** Nutrients per 100 g suggested by the AI for a new ingredient: shown as estimates to confirm. */
   estimate?: EstimatedNutrition | null;
+  /** English name to prefill the USDA search with (the AI's search_name_en); empty if unknown. */
+  searchName?: string | null;
   /** Categories already in use, offered as suggestions. */
   categories: string[];
   onSaved: (ingredient: Ingredient) => void;
@@ -58,9 +67,11 @@ interface IngredientFormProps {
 }
 
 /**
- * Create an ingredient (source "manual") or edit one: name, category, the 7 nutrients per 100 g,
- * an optional density and its unit conversions. Nutrients that came from USDA or Open Food Facts
- * are read-only, so they never stop matching their source.
+ * Create an ingredient or edit one: name, category, the 7 nutrients per 100 g, an optional density
+ * and its unit conversions. The nutrients come from a USDA search (source "usda"), from the AI's
+ * estimate when it is accepted as it is ("ai") or from the keyboard ("manual"). Nutrients that
+ * came from USDA or Open Food Facts are read-only, so they never stop matching their source; the
+ * ones USDA does not report ("sin dato") are typed by hand and the ingredient stays "usda".
  */
 export function IngredientForm(props: IngredientFormProps) {
   return (
@@ -81,6 +92,7 @@ function IngredientFields({
   initialName = '',
   initialUnit,
   estimate = null,
+  searchName = null,
   categories,
   onSaved,
   onDeleted,
@@ -98,7 +110,11 @@ function IngredientFields({
     () => new Set(ingredient || !estimate ? [] : nutrients.map(({ key }) => key)),
   );
   const [reviewed, setReviewed] = useState(false);
-  const hasEstimate = !ingredient && estimate !== null;
+  // The USDA food picked in this dialog; USDA wins over the AI estimate, which stays as a reference.
+  const [usda, setUsda] = useState<UsdaFood | null>(null);
+  // Nutrients USDA does not report for the picked food: typed by hand, never defaulted to 0.
+  const [missing, setMissing] = useState<Set<NutrientKey>>(new Set());
+  const hasEstimate = !ingredient && estimate !== null && usda === null;
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -120,7 +136,39 @@ function IngredientFields({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const nutrientsLocked = ingredient !== null && ingredient.source !== 'manual';
+  const nutrientsLocked =
+    ingredient !== null &&
+    ingredient.source !== 'manual' &&
+    ingredient.source !== 'ai' &&
+    usda === null;
+
+  function pickUsda(food: UsdaFood) {
+    const next = {} as Record<NutrientKey, string>;
+    const absent = new Set<NutrientKey>();
+    for (const { key } of nutrients) {
+      const value = food[key];
+      next[key] = value == null ? '' : String(value);
+      if (value == null) absent.add(key);
+    }
+    setValues(next);
+    setMissing(absent);
+    setEstimated(new Set());
+    setUsda(food);
+  }
+
+  /** The source of a new ingredient: USDA when one was picked, "ai" while the estimate is untouched. */
+  function sourceForNew(): { source: IngredientSource; source_id?: string } {
+    if (usda) return { source: 'usda', source_id: String(usda.fdc_id) };
+    return { source: hasEstimate && estimated.size === nutrients.length ? 'ai' : 'manual' };
+  }
+
+  /** What changes in the source of an edited ingredient, if anything. */
+  function sourceChange(current: Ingredient): { source?: IngredientSource; source_id?: string } {
+    if (usda) return { source: 'usda', source_id: String(usda.fdc_id) };
+    const changed = nutrients.some(({ key }) => Number(values[key]) !== Number(current[key]));
+    // A reviewed estimate stops being "ai" once someone types a value.
+    return current.source === 'ai' && changed ? { source: 'manual' } : {};
+  }
 
   async function save(event: Event) {
     event.preventDefault();
@@ -138,6 +186,7 @@ function IngredientFields({
             name: name.trim(),
             category: category.trim(),
             ...(nutrientsLocked ? {} : nutrientValues),
+            ...sourceChange(ingredient),
             density_g_per_ml: numberOrNull(density),
             unit_conversions: unitConversions,
           })
@@ -146,7 +195,7 @@ function IngredientFields({
             category: category.trim(),
             ...nutrientValues,
             density_g_per_ml: numberOrNull(density),
-            source: 'manual',
+            ...sourceForNew(),
             unit_conversions: unitConversions,
           } satisfies IngredientCreate);
       onSaved(saved);
@@ -215,8 +264,30 @@ function IngredientFields({
           </Field>
         </div>
 
+        <UsdaPanel
+          initialQuery={searchName ?? ''}
+          selectedId={usda ? String(usda.fdc_id) : null}
+          onPick={pickUsda}
+        />
+
         <fieldset class="flex flex-col gap-3">
           <legend class={`${labelClass} mb-2`}>Nutrientes por 100 g</legend>
+          {usda && (
+            <p class="rounded border border-primary bg-primary/5 p-3 text-label-md text-on-surface">
+              <Icon name="check_circle" class="text-primary" /> Valores de USDA:{' '}
+              <strong>{usda.description}</strong> (id {usda.fdc_id}, {usda.data_type}).
+              {missing.size > 0 &&
+                ' Los que USDA no reporta están marcados «sin dato»: llénalos a mano.'}
+            </p>
+          )}
+          {usda && estimate && (
+            <p class="text-label-md text-outline">
+              Estimación de la IA, solo como referencia (no se guarda):{' '}
+              {nutrients
+                .map(({ key, label, unit }) => `${label} ${estimate[key]} ${unit}`)
+                .join(' · ')}
+            </p>
+          )}
           {hasEstimate && (
             <p class="rounded border border-amber-500 bg-amber-500/5 p-3 text-label-md text-on-surface">
               <Icon name="auto_awesome" class="text-amber-600" /> Valores{' '}
@@ -235,7 +306,13 @@ function IngredientFields({
               <Field
                 key={key}
                 label={`${label} (${unit})`}
-                hint={estimated.has(key) ? 'estimado por IA' : undefined}
+                hint={
+                  missing.has(key) && values[key] === ''
+                    ? 'sin dato en USDA: llénalo a mano'
+                    : estimated.has(key)
+                      ? 'estimado por IA'
+                      : undefined
+                }
               >
                 <input
                   class={inputClass}
@@ -253,7 +330,7 @@ function IngredientFields({
                     });
                   }}
                   required
-                  disabled={nutrientsLocked}
+                  disabled={nutrientsLocked || (usda !== null && !missing.has(key))}
                 />
               </Field>
             ))}

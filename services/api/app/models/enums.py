@@ -11,6 +11,8 @@ class IngredientSource(StrEnum):
     USDA = "usda"
     OFF = "off"
     MANUAL = "manual"
+    # Nutrients estimated by the model during ingestion and accepted, still to be checked.
+    AI = "ai"
 
 
 class RecipeCategory(StrEnum):

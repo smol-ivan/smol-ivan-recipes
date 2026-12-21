@@ -47,6 +47,14 @@ class DraftIngredient(_Strict):
             '"dientes de ajo picados" → "ajo".'
         )
     )
+    search_name_en: _Text | None = Field(
+        default=None,
+        description=(
+            "The generic ingredient in English, singular, lowercase and without preparation, to "
+            'search a food database such as USDA: "jitomate" → "tomato", '
+            '"pechuga de pollo" → "chicken breast".'
+        ),
+    )
     quantity: Annotated[float, Field(gt=0, le=1_000_000)] | None = Field(
         default=None,
         description='Numeric amount; null when the source gives none (for example "al gusto").',
@@ -141,6 +149,9 @@ class ProposedIngredient(BaseModel):
     canonical_name: str = Field(
         description="The generic name the model gave (singular, no preparation): the name to "
         "use when the ingredient has to be created."
+    )
+    search_name_en: str | None = Field(
+        description="The generic name in English the model gave, to prefill the USDA search."
     )
     quantity: JsonDecimal | None = Field(
         description="Amount as the source states it; null when it gives none."

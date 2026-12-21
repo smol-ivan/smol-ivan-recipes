@@ -107,7 +107,7 @@ export interface paths {
         };
         /**
          * List Ingredients
-         * @description List ingredients by name, optionally filtered by a search text.
+         * @description List ingredients by name, optionally filtered by a search text and by source.
          */
         get: operations["list_ingredients_ingredients_get"];
         put?: never;
@@ -204,6 +204,46 @@ export interface paths {
          * @description Everything recorded about one attempt, with the model's raw answer.
          */
         get: operations["get_attempt_ingest_attempts__attempt_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/nutrition-sources/usda/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Usda
+         * @description Search generic foods (Foundation and SR Legacy) with their nutrients per 100 g.
+         */
+        get: operations["search_usda_nutrition_sources_usda_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/nutrition-sources/usda/{fdc_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Usda Food
+         * @description One USDA food with its nutrients per 100 g.
+         */
+        get: operations["get_usda_food_nutrition_sources_usda__fdc_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -577,7 +617,7 @@ export interface components {
          * IngredientSource
          * @enum {string}
          */
-        IngredientSource: "usda" | "off" | "manual";
+        IngredientSource: "usda" | "off" | "manual" | "ai";
         /**
          * IngredientUpdate
          * @description Partial update. ``unit_conversions``, when given, replaces the whole list.
@@ -693,6 +733,11 @@ export interface components {
              * @description The generic name the model gave (singular, no preparation): the name to use when the ingredient has to be created.
              */
             canonical_name: string;
+            /**
+             * Search Name En
+             * @description The generic name in English the model gave, to prefill the USDA search.
+             */
+            search_name_en: string | null;
             /**
              * Quantity
              * @description Amount as the source states it; null when it gives none.
@@ -1115,6 +1160,47 @@ export interface components {
              */
             grams: number;
         };
+        /**
+         * UsdaFood
+         * @description A USDA FoodData Central food with the nutrients we store, per 100 g.
+         *
+         *     A nutrient USDA does not report for the food is null, never 0.
+         */
+        UsdaFood: {
+            /**
+             * Fdc Id
+             * @description FoodData Central id: the ingredient's source_id.
+             */
+            fdc_id: number;
+            /** Description */
+            description: string;
+            /**
+             * Data Type
+             * @description "Foundation" or "SR Legacy".
+             */
+            data_type: string;
+            /** Kcal */
+            kcal: number | null;
+            /** Protein G */
+            protein_g: number | null;
+            /** Carbs G */
+            carbs_g: number | null;
+            /** Fat G */
+            fat_g: number | null;
+            /** Fiber G */
+            fiber_g: number | null;
+            /** Sugar G */
+            sugar_g: number | null;
+            /** Sodium Mg */
+            sodium_mg: number | null;
+        };
+        /** UsdaSearchResponse */
+        UsdaSearchResponse: {
+            /** Query */
+            query: string;
+            /** Foods */
+            foods: components["schemas"]["UsdaFood"][];
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -1399,6 +1485,8 @@ export interface operations {
             query?: {
                 /** @description Text to find in the name or an alias, ignoring case and accents. */
                 q?: string | null;
+                /** @description Only ingredients from these sources. Repeat it to allow several. */
+                source?: components["schemas"]["IngredientSource"][] | null;
                 limit?: number;
                 offset?: number;
             };
@@ -1689,6 +1777,139 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    search_usda_nutrition_sources_usda_search_get: {
+        parameters: {
+            query: {
+                /** @description Food name, in English: tomato. */
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsdaSearchResponse"];
+                };
+            };
+            /** @description USDA has no such food. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description USDA request limit reached. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description USDA rejected the key, failed or sent something unexpected. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description USDA_API_KEY is not configured. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description USDA did not answer in time. */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_usda_food_nutrition_sources_usda__fdc_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fdc_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsdaFood"];
+                };
+            };
+            /** @description USDA has no such food. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description USDA request limit reached. */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description USDA rejected the key, failed or sent something unexpected. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description USDA_API_KEY is not configured. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description USDA did not answer in time. */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -7,7 +7,7 @@ from app.ingest.bedrock import tool_config
 from app.ingest.prompt import PROMPT_VERSION, SYSTEM_PROMPT, user_prompt
 
 # Update both together: bump PROMPT_VERSION in app/ingest/prompt.py and paste the new hash.
-EXPECTED = (1, "240f5b3265f95a5c")
+EXPECTED = (2, "d2497a027ffea081")
 
 
 def _fingerprint() -> str:

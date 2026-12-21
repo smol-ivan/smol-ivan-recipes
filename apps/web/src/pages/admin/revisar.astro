@@ -1,0 +1,9 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+import ReviewIngredients from '../../components/admin/ReviewIngredients';
+---
+
+<AdminLayout title="Ingredientes por revisar">
+  <!-- Rendered only in the browser: the list comes from the API. -->
+  <ReviewIngredients client:only="preact" />
+</AdminLayout>

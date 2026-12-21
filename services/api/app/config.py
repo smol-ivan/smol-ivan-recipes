@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Annotated
 
-from pydantic import Field, PostgresDsn, field_validator
+from pydantic import Field, PostgresDsn, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -26,6 +26,13 @@ class Settings(BaseSettings):
     # Deployment environment. "production" makes development-only tools, such as the seed,
     # refuse to run.
     app_env: str = "development"
+
+    # USDA FoodData Central. The key stays on the server: the browser calls our API, not USDA.
+    usda_api_key: SecretStr | None = None
+    usda_timeout_s: float = Field(default=10, gt=0)
+    # Recent searches are kept in memory to spare the request quota (3600 an hour per key).
+    usda_cache_ttl_s: float = Field(default=3600, ge=0)
+    usda_cache_max: int = Field(default=200, ge=1)
 
     # AI ingestion (Amazon Bedrock). Credentials are never settings: boto3 finds them through
     # the standard AWS chain (AWS_PROFILE, SSO, environment, instance role).

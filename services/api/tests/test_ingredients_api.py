@@ -216,3 +216,20 @@ async def test_delete_ingredient_in_use_is_refused_with_the_recipes(
     # Still there, and the unused ones can go.
     assert (await client.get("/ingredients", params={"q": "ajo"})).json() != []
     assert (await client.delete(f"/ingredients/{ingredient_ids['salmón']}")).status_code == 204
+
+
+async def test_ai_is_a_valid_source_and_list_filters_by_repeated_source(
+    client: httpx.AsyncClient,
+) -> None:
+    await client.post("/ingredients", json=SALMON)  # usda
+    await client.post("/ingredients", json={**GARLIC, "source": "ai", "source_id": None})
+    await client.post("/ingredients", json={**SOY_SAUCE, "source": "manual"})
+
+    everything = await client.get("/ingredients")
+    assert len(everything.json()) == 3
+    only_ai = await client.get("/ingredients", params={"source": "ai"})
+    assert [i["name"] for i in only_ai.json()] == ["ajo"]
+    to_review = await client.get("/ingredients", params=[("source", "ai"), ("source", "manual")])
+    assert {i["name"] for i in to_review.json()} == {"ajo", "salsa de soya"}
+    invalid = await client.get("/ingredients", params={"source": "other"})
+    assert invalid.status_code == 422

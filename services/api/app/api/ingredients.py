@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException, Query, Response, status
 from fastapi.responses import JSONResponse
 
 from app.db import SessionDep
+from app.models.enums import IngredientSource
 from app.repositories import ConflictError
 from app.repositories import ingredients as repo
 from app.schemas.ingredient import (
@@ -33,11 +34,17 @@ async def list_ingredients(
             description="Text to find in the name or an alias, ignoring case and accents.",
         ),
     ] = None,
+    source: Annotated[
+        list[IngredientSource] | None,
+        Query(description="Only ingredients from these sources. Repeat it to allow several."),
+    ] = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[IngredientRead]:
-    """List ingredients by name, optionally filtered by a search text."""
-    ingredients = await repo.search_ingredients(session, q, limit=limit, offset=offset)
+    """List ingredients by name, optionally filtered by a search text and by source."""
+    ingredients = await repo.search_ingredients(
+        session, q, limit=limit, offset=offset, sources=[s.value for s in source or []]
+    )
     return [IngredientRead.model_validate(ingredient) for ingredient in ingredients]
 
 
