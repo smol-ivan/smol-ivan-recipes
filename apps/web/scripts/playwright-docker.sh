@@ -39,6 +39,8 @@ exec docker run --rm $tty_flag --init \
   --env CI \
   --env SCREENSHOTS_LABEL \
   --env PLAYWRIGHT_BASE_URL \
+  --env E2E_COGNITO_DOMAIN \
+  --env E2E_ISSUER \
   --volume "$repo_dir:$repo_dir" \
   --workdir "$web_dir" \
   "$image" \
