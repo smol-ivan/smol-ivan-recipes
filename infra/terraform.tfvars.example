@@ -1,0 +1,2 @@
+# Copy to terraform.tfvars (git-ignored) and set your own values.
+neon_org_id = "org-placeholder-00000000"
