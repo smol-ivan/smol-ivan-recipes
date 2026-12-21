@@ -1,0 +1,46 @@
+---
+import AdminLayout from '../../layouts/AdminLayout.astro';
+
+// Cognito sends the browser back here with the authorization code (the client's callback URL in
+// infra/cognito.tf). The page swaps the code for tokens and returns to where sign-in started.
+---
+
+<AdminLayout title="Iniciando sesión" bare>
+  <div class="mx-auto flex max-w-md flex-col items-center gap-4 py-16 text-center">
+    <p
+      data-callback-status
+      class="font-mono text-label-md uppercase tracking-widest text-secondary"
+    >
+      Iniciando sesión…
+    </p>
+    <div data-callback-error hidden class="flex flex-col items-center gap-4">
+      <p class="text-body-md text-error">
+        No se pudo completar el inicio de sesión. Puede que el enlace haya caducado.
+      </p>
+      <a
+        href="/admin"
+        class="inline-flex h-9 items-center rounded bg-primary px-4 font-mono text-label-md uppercase tracking-wider text-on-primary hover:opacity-90"
+      >
+        Intentar de nuevo
+      </a>
+    </div>
+  </div>
+</AdminLayout>
+
+<script>
+  import { completeSignIn } from '../../lib/auth';
+
+  async function finish() {
+    if (!document.querySelector('[data-callback-status]')) return;
+    try {
+      // replace: the callback URL (with the used code) stays out of the history.
+      window.location.replace(await completeSignIn());
+    } catch (error) {
+      console.error('Sign-in callback failed', error);
+      document.querySelector<HTMLElement>('[data-callback-status]')!.hidden = true;
+      document.querySelector<HTMLElement>('[data-callback-error]')!.hidden = false;
+    }
+  }
+
+  document.addEventListener('astro:page-load', () => void finish());
+</script>

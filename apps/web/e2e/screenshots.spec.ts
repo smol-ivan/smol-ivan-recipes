@@ -8,7 +8,6 @@ const label = process.env.SCREENSHOTS_LABEL ?? 'latest';
 
 const pagesToCapture = [
   { name: 'home', path: '/' },
-  { name: 'login', path: '/login' },
   { name: 'admin', path: '/admin' },
   { name: 'admin-editar-nueva', path: '/admin/editar' },
   { name: 'admin-ingesta', path: '/admin/ingesta' },

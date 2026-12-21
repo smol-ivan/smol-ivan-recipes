@@ -3,9 +3,11 @@
  * PUBLIC_API_URL: an absolute URL (locally, where the API must allow this site's origin in
  * CORS_ORIGINS) or a path on this same origin (`/api` behind CloudFront, no CORS).
  *
- * There is no authentication yet (Phase 5): every write is open, and only runs locally.
+ * Every request carries the Cognito access token (src/lib/auth.ts). If the API answers 401, the
+ * client refreshes the token once and retries; if that fails, it goes to the sign-in page.
  */
 import { PUBLIC_API_URL } from 'astro:env/client';
+import { getAccessToken, renewAfterRejection } from './auth';
 import type {
   Ingredient,
   IngestAttemptDetail,
@@ -187,14 +189,34 @@ async function request<T>(
   body?: unknown,
   { timeoutMs }: RequestOptions = {},
 ): Promise<T> {
+  let token = await getAccessToken();
+  let response = await send(method, path, body, token, timeoutMs);
+  // An expired or revoked token: refresh once and retry (a FormData body can be sent again).
+  if (response.status === 401 && token !== null) {
+    token = await renewAfterRejection();
+    response = await send(method, path, body, token, timeoutMs);
+  }
+  if (response.status === 204) return undefined as T;
+  const data: unknown = await response.json().catch(() => null);
+  if (!response.ok) throw errorFrom(method, response.status, data);
+  return data as T;
+}
+
+async function send(
+  method: string,
+  path: string,
+  body: unknown,
+  token: string | null,
+  timeoutMs: number | undefined,
+): Promise<Response> {
   const url = apiUrl(path);
   const isForm = body instanceof FormData;
-  let response: Response;
   try {
-    response = await fetch(url, {
+    return await fetch(url, {
       method,
       headers: {
         Accept: 'application/json',
+        ...(token === null ? {} : { Authorization: `Bearer ${token}` }),
         ...(body === undefined || isForm ? {} : { 'Content-Type': 'application/json' }),
       },
       body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
@@ -212,10 +234,6 @@ async function request<T>(
       { cause },
     );
   }
-  if (response.status === 204) return undefined as T;
-  const data: unknown = await response.json().catch(() => null);
-  if (!response.ok) throw errorFrom(method, response.status, data);
-  return data as T;
 }
 
 const PAGE_SIZE = 200;
@@ -336,8 +354,8 @@ export function ingestRecipe(input: {
   if (input.text.trim()) form.append('text', input.text);
   if (input.sourceUrl.trim()) form.append('source_url', input.sourceUrl.trim());
   for (const image of input.images) form.append('images', image);
-  // The API gives the model about a minute; leave a margin for shrinking the images.
-  return request('POST', '/ingest', form, { timeoutMs: 90_000 });
+  // The API gives the model 25 s and API Gateway cuts the request at 30 s.
+  return request('POST', '/ingest', form, { timeoutMs: 35_000 });
 }
 
 /** The latest ingest attempts, newest first. */
