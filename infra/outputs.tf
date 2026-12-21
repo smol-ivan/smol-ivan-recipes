@@ -23,3 +23,18 @@ output "neon_database_name" {
   description = "Neon database name."
   value       = neon_database.recipes.name
 }
+
+output "api_url" {
+  description = "Public URL of the API: set it as the API_URL repository variable (the smoke test uses it)."
+  value       = aws_apigatewayv2_api.api.api_endpoint
+}
+
+output "ecr_repository_url" {
+  description = "ECR repository of the API image."
+  value       = aws_ecr_repository.api.repository_url
+}
+
+output "api_function_name" {
+  description = "Name of the API Lambda function."
+  value       = aws_lambda_function.api.function_name
+}
