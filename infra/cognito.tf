@@ -90,8 +90,11 @@ resource "aws_cognito_user_pool_client" "web" {
   callback_urls = [for origin in local.web_origins : "${origin}/admin/callback"]
   logout_urls   = [for origin in local.web_origins : "${origin}/"]
 
-  # SRP never sends the password; no USER_PASSWORD_AUTH.
-  explicit_auth_flows = ["ALLOW_USER_SRP_AUTH", "ALLOW_REFRESH_TOKEN_AUTH"]
+  # SRP never sends the password; no USER_PASSWORD_AUTH. No ALLOW_REFRESH_TOKEN_AUTH either:
+  # Cognito refuses it with refresh token rotation (that flow is the InitiateAuth API). The site
+  # refreshes through the token endpoint (/oauth2/token, grant_type=refresh_token), which works
+  # with rotation and returns a new refresh token each time.
+  explicit_auth_flows = ["ALLOW_USER_SRP_AUTH"]
 
   access_token_validity  = 1
   id_token_validity      = 1

@@ -267,7 +267,9 @@ always a code from an authenticator app (TOTP). There is no sign-up page and no 
   [oidc-client-ts](https://github.com/authts/oidc-client-ts) and the public web client (no
   secret). Without a session, `/admin/...` goes to the sign-in page and comes back to the same
   page through `/admin/callback`. Tokens live in `sessionStorage` (gone when the tab closes); the
-  access token lasts 1 hour and the refresh token 5 days, and it rotates on every use. The admin
+  access token lasts 1 hour and the refresh token 5 days; it is used at the token endpoint
+  (`/oauth2/token`) and rotates on every use (the client has no `ALLOW_REFRESH_TOKEN_AUTH`,
+  which Cognito refuses with rotation). The admin
   client sends the access token and, on a `401`, refreshes it once before sending you to sign in.
 - **API Gateway.** A JWT authorizer guards every route except the three public reads.
 - **API.** It checks every token again (defense in depth), and is the only check on the public

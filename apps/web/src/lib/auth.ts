@@ -3,7 +3,9 @@
  * oidc-client-ts, with the public web client (no secret).
  *
  * Tokens live in sessionStorage (they survive reloads and full navigations in the tab and go away
- * when it closes). The refresh token rotates on every use and lasts a few days (infra/cognito.tf).
+ * when it closes). Refreshing goes to the token endpoint (/oauth2/token, grant_type=refresh_token):
+ * the refresh token rotates there on every use, and oidc-client-ts stores the new one. It lasts a
+ * few days (infra/cognito.tf).
  *
  * Without the PUBLIC_COGNITO_* variables (local development against an API with
  * AUTH_ENABLED=false) there is no sign-in: every function here does nothing.

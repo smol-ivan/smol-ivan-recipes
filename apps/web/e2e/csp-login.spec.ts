@@ -43,13 +43,13 @@ function fakeJwt(claims: object): string {
   return `${base64url({ alg: 'RS256', kid: 'e2e' })}.${base64url(claims)}.c2ln`;
 }
 
-function tokens(withRefresh = true) {
+function tokens(refreshToken = 'e2e-refresh-token') {
   const now = Math.floor(Date.now() / 1000);
   const common = { sub: 'owner-sub', iss: issuer, iat: now, exp: now + 3600 };
   return {
     access_token: fakeJwt({ ...common, client_id: clientId, token_use: 'access' }),
     id_token: fakeJwt({ ...common, aud: clientId, token_use: 'id', email }),
-    ...(withRefresh ? { refresh_token: 'e2e-refresh-token' } : {}),
+    refresh_token: refreshToken,
     token_type: 'Bearer',
     expires_in: 3600,
   };
@@ -118,7 +118,9 @@ async function prepare(page: Page, csp: string, { rejectFirst = 0 } = {}): Promi
     if (body.get('grant_type') === 'authorization_code') {
       expect(body.get('code_verifier')).toBeTruthy();
     }
-    await cors(route, { json: tokens() });
+    // With rotation, a refresh answers a new refresh token too.
+    const rotated = body.get('grant_type') === 'refresh_token' ? 'e2e-refresh-token-2' : undefined;
+    await cors(route, { json: tokens(rotated) });
   });
   await page.route(`https://${cognitoDomain}/oauth2/revoke`, (route) => cors(route, { body: '' }));
   await page.route(`https://${cognitoDomain}/logout**`, async (route) => {
@@ -183,6 +185,10 @@ test('a 401 from the API refreshes the token once and retries', async ({ page })
   await expect(page.getByText(email)).toBeVisible();
   await expect.poll(() => flow.tokenGrants).toEqual(['authorization_code', 'refresh_token']);
   await expect.poll(() => flow.apiAuthorization.length).toBeGreaterThanOrEqual(2);
+  // The rotated refresh token replaces the old one in sessionStorage.
+  const stored = await page.evaluate(() => Object.values(sessionStorage).join('\n'));
+  expect(stored).toContain('e2e-refresh-token-2');
+  expect(stored).not.toContain('"e2e-refresh-token"');
   expect(flow.violations).toEqual([]);
 });
 
