@@ -6,13 +6,15 @@ locals {
   web_origin_id = "web-s3"
   api_origin_id = "api-gateway"
 
-  # Content-Security-Policy. 'unsafe-inline' is needed because Astro inlines small scripts (the
-  # island loader, the view transitions bootstrap) and pages use style attributes. Images are
-  # still hotlinked from other sites (https:) and the ingestion form previews screenshots as
-  # blob: URLs. A hash-based policy is pending (docs/PLAN.md).
+  # Content-Security-Policy, checked in a browser against the build. 'unsafe-inline' is needed
+  # because Astro inlines small scripts (the island loader, the view transitions bootstrap) and
+  # pages use style attributes and onclick; Astro's view transitions router also inserts an empty
+  # data: module script to order inline scripts after a navigation. Images are still hotlinked
+  # from other sites (https:) and the ingestion form previews screenshots as blob: URLs. A
+  # hash-based policy is pending (docs/PLAN.md).
   content_security_policy = join("; ", [
     "default-src 'self'",
-    "script-src 'self' 'unsafe-inline'",
+    "script-src 'self' 'unsafe-inline' data:",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
     "img-src 'self' https: data: blob:",
