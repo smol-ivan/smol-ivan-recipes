@@ -6,10 +6,10 @@ social media or screenshots) and meal-prep support.
 It is also a portfolio project: the focus is on architecture, AWS infrastructure and engineering
 practices.
 
-> **Status:** early stage. The API (FastAPI + Postgres) has the data model, computed nutrition
-> and CRUD endpoints, without authentication yet. The Astro frontend is a static site built from
-> the API's published recipes, plus local admin pages to create and edit them; authentication and
-> cloud infrastructure come later (see [Roadmap](#roadmap)).
+> **Status:** early stage. The API (FastAPI + Postgres) has the data model, computed nutrition,
+> CRUD endpoints and AI ingestion. The Astro frontend is a static site built from the API's
+> published recipes, plus admin pages to create and edit them behind a Cognito sign-in. It
+> deploys to AWS with Terraform (see [Deployment](#deployment) and [Roadmap](#roadmap)).
 
 ## Ecosystem
 
@@ -31,7 +31,7 @@ Browser ───▶│  CloudFront  │──▶ S3 (static Astro site)
                                  │
                                  ├─▶ Bedrock (Claude): recipe ingestion
                                  └─▶ S3 (uploaded screenshots)
-Auth: Cognito (single editor; public or private reading, to be decided)
+Auth: Cognito (single editor; published recipes are public, drafts and writes need sign-in)
 Observability: CloudWatch logs + alarms. Costs: AWS Budgets with alerts.
 ```
 
@@ -116,13 +116,16 @@ pnpm dev                                 # Astro dev server on http://localhost:
 `API_URL` (the API for the build) and `PUBLIC_API_URL` (the API as the browser reaches it) are
 required; a missing or malformed value stops the build with a clear error. `PUBLIC_API_URL` is an
 absolute URL locally and the path `/api` in production, where CloudFront serves the API on the
-site's own origin.
+site's own origin. `PUBLIC_COGNITO_DOMAIN`, `PUBLIC_COGNITO_CLIENT_ID` and
+`PUBLIC_COGNITO_ISSUER` turn on the sign-in of the admin pages (see
+[Authentication](#authentication)); leave them out locally.
 
 The private tools live under `/admin`, and no public page links to them: the recipe list with
 drafts, the editor (`/admin/editar`, or `/admin/editar?slug=...` to edit) and the AI ingestion
 (`/admin/ingesta`). They are Preact islands that call the API from the browser, so the API must allow the
 dev server's origin in `CORS_ORIGINS` (Docker Compose does). Saved changes reach the public pages
-on the next build.
+on the next build. Screenshots for the ingestion are reduced in the browser before the upload
+(1568 px on the longest side, JPEG, 3 MB in total), so they fit Lambda's 6 MB request limit.
 
 The TypeScript types for the API (`apps/web/src/types/api.gen.ts`) are generated from its OpenAPI
 schema with [openapi-typescript](https://openapi-ts.dev/). Regenerate and commit them whenever the
@@ -191,6 +194,7 @@ has time to wake up.
 | `POST /ingest`                    | Read a recipe from text or screenshots with AI; saves nothing  |
 | `GET /ingest/attempts`            | Log of ingest attempts, newest first (`limit`, `offset`)       |
 | `GET /ingest/attempts/{id}`       | One attempt in full, with the model's raw answer               |
+| `GET /nutrition-sources/usda/*`   | USDA FoodData Central search and food, through the API's key   |
 | `GET /docs`                       | Interactive OpenAPI docs (Swagger UI)                          |
 
 `status` may be repeated to list several at once (`?status=draft&status=published`); without
@@ -199,8 +203,9 @@ it, only published recipes are listed. An ingredient line sends `quantity_g`, or
 conversions or density; a unit it cannot convert gets a `422` that names the ingredient and the
 unit.
 
-There is no authentication yet (Phase 5): every endpoint, writes included, is open. Run the API
-only locally until then.
+`GET /health`, `GET /recipes` and `GET /recipes/{slug}` are public; every other endpoint needs a
+Cognito access token (`Authorization: Bearer ...`), and a valid token also shows drafts in the
+public reads. Locally authentication is off by default. See [Authentication](#authentication).
 
 Nutrition is never stored: it is computed on each request from the ingredients' nutrients per
 100 g and each line's quantity in grams (`app/nutrition.py`, a pure module). Optional ingredients
@@ -239,17 +244,112 @@ All settings come from environment variables (a local `.env` file is also read).
 | `DB_USE_NULL_POOL`                                         | `false`       | Open one connection per request instead of pooling                        |
 | `LOG_LEVEL`                                                | `INFO`        | Python log level                                                          |
 | `APP_ENV`                                                  | `development` | Deployment environment; `production` makes the seed refuse to run         |
-| `PUBLISHED_ONLY`                                           | `false`       | Serve only published recipes (drafts hidden); set on the deployed API     |
+| `PUBLISHED_ONLY`                                           | `false`       | Anonymous requests only see published recipes; set on the deployed API    |
+| `AUTH_ENABLED`                                             | `false`       | Require Cognito access tokens; must be `true` with `APP_ENV=production`   |
+| `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID`                | unset         | User pool and web client whose tokens are accepted (with `AUTH_ENABLED`)  |
 | `DATABASE_URL_SSM_PARAMETER`, `USDA_API_KEY_SSM_PARAMETER` | unset         | Name of an SSM parameter to read the secret from at startup (Lambda)      |
 | `CORS_ORIGINS`                                             | empty         | Browser origins allowed to call the API, comma separated                  |
 | `USDA_API_KEY`                                             | empty         | USDA FoodData Central key; empty disables the nutrient search             |
 | `BEDROCK_REGION`                                           | `us-west-2`   | AWS region of Amazon Bedrock (Oregon)                                     |
 | `BEDROCK_MODEL_ID`                                         | see below     | Inference profile id of the Claude model used for ingestion               |
 | `INGEST_MAX_TOKENS`                                        | `4096`        | Cap on the model's output tokens per call                                 |
-| `INGEST_TIMEOUT_S`                                         | `60`          | Seconds to wait for the model                                             |
+| `INGEST_TIMEOUT_S`                                         | `25`          | Seconds to wait for the model (API Gateway allows 30 s per request)       |
 
 `INGEST_MAX_TEXT_CHARS`, `INGEST_MAX_IMAGES`, `INGEST_MAX_IMAGE_BYTES` and `INGEST_IMAGE_MAX_SIDE`
 (in `.env.example`) limit what `POST /ingest` accepts.
+
+### Authentication
+
+One user (the owner) signs in with **Amazon Cognito**: the managed login pages, a password and
+always a code from an authenticator app (TOTP). There is no sign-up page and no SMS.
+
+- **Web.** The admin pages sign in with Authorization Code + PKCE through
+  [oidc-client-ts](https://github.com/authts/oidc-client-ts) and the public web client (no
+  secret). Without a session, `/admin/...` goes to the sign-in page and comes back to the same
+  page through `/admin/callback`. Tokens live in `sessionStorage` (gone when the tab closes); the
+  access token lasts 1 hour and the refresh token 5 days, and it rotates on every use. The admin
+  client sends the access token and, on a `401`, refreshes it once before sending you to sign in.
+- **API Gateway.** A JWT authorizer guards every route except the three public reads.
+- **API.** It checks every token again (defense in depth), and is the only check on the public
+  reads: the signature against the user pool's JWKS (cached in memory), expiry, issuer,
+  `token_use=access` and `client_id` (`app/auth.py`). A token that is sent must be valid (`401`
+  otherwise); without one, the public reads only return published recipes when
+  `PUBLISHED_ONLY` is set.
+- **Locally**, `AUTH_ENABLED=false` (the default) checks nothing, and the web works without
+  sign-in when the `PUBLIC_COGNITO_*` variables are not set. The API refuses to start with
+  `APP_ENV=production` and `AUTH_ENABLED=false`.
+
+#### Creating your user
+
+Your user is not in Terraform. With administrator credentials for the AWS account, after the
+`terraform apply` that creates the user pool:
+
+```sh
+POOL_ID="$(terraform -chdir=infra output -raw cognito_user_pool_id)"
+aws cognito-idp admin-create-user \
+  --user-pool-id "$POOL_ID" \
+  --username you@example.com \
+  --user-attributes Name=email,Value=you@example.com Name=email_verified,Value=true \
+  --desired-delivery-mediums EMAIL
+```
+
+Cognito emails you a temporary password (valid for 3 days), so no password goes through your
+shell history. The email is the user name.
+
+#### First sign-in
+
+Open `https://<web_url>/admin` once the site is deployed, or, before that, the managed login
+directly (it works without the site; the last redirect to `localhost` may fail, which is fine):
+
+```sh
+echo "https://$(terraform -chdir=infra output -raw cognito_domain)/login?client_id=$(terraform -chdir=infra output -raw cognito_client_id)&response_type=code&scope=openid+email+profile&redirect_uri=http://localhost:4321/admin/callback"
+```
+
+1. Sign in with your email and the temporary password.
+2. Choose a new password: at least 14 characters with lowercase, uppercase, a number and a
+   symbol (the last 5 cannot be reused).
+3. Cognito asks you to set up MFA: scan the QR code with an authenticator app (1Password, Google
+   Authenticator, Aegis...) and type the 6-digit code it shows.
+4. From then on every sign-in asks for the password and a code from that app.
+
+#### Lost authenticator device: recovery
+
+There is no self-service recovery of the second factor, by design: **only someone with
+administrator access to the AWS account** (IAM permissions for the `cognito-idp` admin
+operations on this user pool) can reset it. With those credentials (for example
+`aws sso login` with an administrator permission set):
+
+```sh
+POOL_ID="$(terraform -chdir=infra output -raw cognito_user_pool_id)"
+USER=you@example.com
+
+# 1. End every session: revokes the refresh tokens of the lost device. An access token already
+#    issued still works until it expires (1 hour at most).
+aws cognito-idp admin-user-global-sign-out --user-pool-id "$POOL_ID" --username "$USER"
+
+# 2. Remove the registered authenticator (TOTP). With MFA required and no other factor, the next
+#    sign-in asks you to register a new one.
+aws cognito-idp admin-delete-software-token --user-pool-id "$POOL_ID" --username "$USER"
+
+# 3. Force a new password (recommended if the device also held it): Cognito emails a code, and
+#    the next sign-in asks for that code and a new password.
+aws cognito-idp admin-reset-user-password --user-pool-id "$POOL_ID" --username "$USER"
+```
+
+Then sign in again: email and password (the new one, with the emailed code, if you ran step 3),
+and Cognito shows the MFA setup with a new QR code, as on the first sign-in.
+
+Notes:
+
+- `admin-delete-software-token` (the `AdminDeleteSoftwareToken` operation) arrived in August 2026;
+  older AWS CLI releases do not have it. Check with `aws cognito-idp admin-delete-software-token help`
+  and update the CLI if needed.
+- `admin-set-user-mfa-preference` is not a reset: it changes which factor is preferred, but does
+  not remove the registered authenticator.
+- If the CLI cannot be updated, delete the user and create it again with the command above
+  (`aws cognito-idp admin-delete-user --user-pool-id "$POOL_ID" --username "$USER"`). No recipe
+  data is tied to the user, so nothing else is lost; you set up the password and TOTP from
+  scratch. The pool's deletion protection covers the pool, not its users.
 
 ### AI ingestion
 
@@ -373,17 +473,18 @@ CI runs the web job when the frontend, root tooling or the API changes, and the 
 Infrastructure lives in [`infra/`](infra) (Terraform, one environment: `prod`). The shared pieces
 (state bucket, GitHub OIDC provider, Route 53 zone, budget) come from
 [smol-ivan/smol-ivan-infra](https://github.com/smol-ivan/smol-ivan-infra) through SSM parameters under
-`/shared/`. So far this repository deploys the database, its secrets, the API and the static site;
-authentication follows in a later chunk (see [`docs/PLAN.md`](docs/PLAN.md)).
+`/shared/`. This repository deploys the database, its secrets, the API, the static site and the
+Cognito sign-in (see [`docs/PLAN.md`](docs/PLAN.md) for what comes next).
 
-| What                  | Where                                                                              |
-| --------------------- | ---------------------------------------------------------------------------------- |
-| Postgres              | Neon project in `aws-us-west-2` (free plan, scales to zero after 5 min)            |
-| `DATABASE_URL`        | SSM `SecureString` `/smol-ivan-recipes/prod/database-url`                          |
-| `USDA_API_KEY`        | SSM `SecureString` `/smol-ivan-recipes/prod/usda-api-key`                          |
-| API                   | ECR + Lambda (arm64, Lambda Web Adapter) behind an HTTP API: read-only routes only |
-| Site                  | Private S3 bucket behind CloudFront (Origin Access Control); the API under `/api`  |
-| GitHub Actions (OIDC) | Role `smol-ivan-recipes-prod-github-actions`: `main` only; migrations and deploys  |
+| What                  | Where                                                                             |
+| --------------------- | --------------------------------------------------------------------------------- |
+| Postgres              | Neon project in `aws-us-west-2` (free plan, scales to zero after 5 min)           |
+| `DATABASE_URL`        | SSM `SecureString` `/smol-ivan-recipes/prod/database-url`                         |
+| `USDA_API_KEY`        | SSM `SecureString` `/smol-ivan-recipes/prod/usda-api-key`                         |
+| API                   | ECR + Lambda (arm64, Lambda Web Adapter) behind an HTTP API with a JWT authorizer |
+| Sign-in               | Cognito user pool (Essentials), managed login, required TOTP, one admin-made user |
+| Site                  | Private S3 bucket behind CloudFront (Origin Access Control); the API under `/api` |
+| GitHub Actions (OIDC) | Role `smol-ivan-recipes-prod-github-actions`: `main` only; migrations and deploys |
 
 The Neon connection string reaches SSM through a write-only argument, so it is never in the
 Terraform state. Neither Terraform nor this repository holds any secret value.
@@ -428,9 +529,11 @@ an agent or by CI.
 
 ### Deploying the API: your steps, in order
 
-The API is public but **read-only** until authentication exists (Phase 5): the HTTP API only has
-`GET /health`, `GET /recipes` and `GET /recipes/{slug}`, and the Lambda serves published recipes
-only (`PUBLISHED_ONLY`). The Lambda gets the _names_ of its SSM parameters, never their values.
+The HTTP API only has explicit routes (no catch-all). `GET /health`, `GET /recipes` and
+`GET /recipes/{slug}` are public and anonymous requests only see published recipes
+(`PUBLISHED_ONLY`); every other route needs a Cognito access token (see
+[Deploying authentication](#deploying-authentication-your-steps-in-order)). The Lambda gets the
+_names_ of its SSM parameters, never their values.
 The function cannot exist without an image, so the first deployment has an extra step. From
 `infra/`, after the database steps above:
 
@@ -482,7 +585,7 @@ connected, the site lives on its `cloudfront.net` domain.
   are revalidated by browsers on every visit (`max-age=0`) and kept by CloudFront (`s-maxage`)
   until each deploy invalidates `/*`, a single path of the 1,000 free invalidation paths a month.
 - **Headers.** HSTS, `nosniff`, `X-Frame-Options: DENY`, `strict-origin-when-cross-origin` and a
-  basic Content-Security-Policy (see `infra/cloudfront.tf`).
+  basic Content-Security-Policy (`infra/csp.json`; `connect-src` allows the Cognito domain).
 
 From `infra/`, with the API already deployed:
 
@@ -505,9 +608,50 @@ From `infra/`, with the API already deployed:
 The `deploy-web` job builds against the production API with `PUBLIC_API_URL=/api`, uploads
 `_astro/` first and then the rest with `--delete`, invalidates `/*`, and smoke-tests through
 CloudFront: `/` and a recipe page answer 200 (the recipe check is skipped while nothing is
-published), `/api/health` answers 200 with JSON, a missing path and `/api/ingredients` (not
-published) answer 404. Assets the new build no longer uses are deleted last. It also runs after
-every successful API deploy, since the pages are built from the API.
+published), `/api/health` answers 200 with JSON, a missing path answers 404, `/api/ingredients`
+without a token answers 401 and `/admin/callback` answers 200. Assets the new build no longer
+uses are deleted last. It also runs after every successful API deploy, since the pages are built
+from the API. The build needs the `COGNITO_*` repository variables and fails without them.
+
+### Deploying authentication: your steps, in order
+
+The `terraform apply` goes **before** the merge: the new API refuses to start in production until
+the Lambda has `AUTH_ENABLED=true`, and the image running now ignores the new variables, while the
+authorizer already guards the new routes. From `infra/`:
+
+1. **Apply** the user pool, the domain, the web client, the authorizer, the protected routes, the
+   Lambda variables and the CloudFront changes (methods and CSP):
+   ```sh
+   terraform plan
+   terraform apply
+   ```
+2. **Create your user** and **sign in for the first time** (password and TOTP): see
+   [Creating your user](#creating-your-user) and [First sign-in](#first-sign-in).
+3. **Tell GitHub the sign-in settings** (repository variables; the web client is public, so they
+   are not secrets):
+   ```sh
+   gh variable set COGNITO_DOMAIN --body "$(terraform output -raw cognito_domain)"
+   gh variable set COGNITO_CLIENT_ID --body "$(terraform output -raw cognito_client_id)"
+   gh variable set COGNITO_ISSUER --body "$(terraform output -raw cognito_issuer)"
+   ```
+4. **Merge** to `main`: CI deploys the API (smoke test: `GET /ingredients` without a token is a 401) and the web.
+5. **Check** `https://<web_url>/admin`: it goes to the Cognito sign-in and comes back.
+
+#### Checking the CSP of the sign-in
+
+`apps/web/e2e/csp-login.spec.ts` runs the sign-in, a token refresh after a `401` and the sign-out
+under the CSP of `infra/csp.json`, with Cognito and the API mocked, and checks that a CSP without
+the Cognito domain does block the token request. From `apps/web`, with the API running for the
+build:
+
+```sh
+export E2E_COGNITO_DOMAIN=e2e-login.auth.us-west-2.amazoncognito.com
+PUBLIC_API_URL=/api PUBLIC_COGNITO_DOMAIN="$E2E_COGNITO_DOMAIN" PUBLIC_COGNITO_CLIENT_ID=e2e-client \
+  PUBLIC_COGNITO_ISSUER=https://cognito-idp.us-west-2.amazonaws.com/us-west-2_E2eTest1 pnpm build
+pnpm astro preview --port 4322
+PLAYWRIGHT_BASE_URL=http://localhost:4322 pnpm screenshots:docker csp-login
+pnpm astro preview stop
+```
 
 ### Checking the Terraform code
 
@@ -534,7 +678,7 @@ CI runs the same three checks on every pull request that touches `infra/`.
 - **Phase 4: Meal prep.** Cooking blocks, dishes and servings per block, aggregated shopping lists,
   and fridge and freezer shelf life.
 - **Phase 5: Deployment.** Neon as the database (chosen over Aurora Serverless v2), the Terraform
-  for the whole stack in chunks (database and secrets first), CD with GitHub Actions and OIDC, real
-  authentication, screenshot storage in S3, alarms and a budget.
+  for the whole stack in chunks (database and secrets first), CD with GitHub Actions and OIDC,
+  Cognito sign-in with required TOTP, screenshot storage in S3, alarms and a budget.
 
 Later: uBite consuming the API, and an MCP server for the personal agent.
