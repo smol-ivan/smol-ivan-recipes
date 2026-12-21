@@ -30,3 +30,31 @@ variable "github_oidc_subject_prefix" {
   type        = string
   default     = "repo:smol-ivan@84060383/smol-ivan-recipes@1380856971"
 }
+
+variable "api_image_tag" {
+  description = <<-EOT
+    Tag of an image already in the ECR repository, used only to create the Lambda function (CI
+    deploys later images; Terraform ignores image_uri afterwards). See the README, first
+    deployment.
+  EOT
+  type        = string
+  default     = ""
+}
+
+variable "ecr_images_to_keep" {
+  description = "How many images the ECR lifecycle policy keeps."
+  type        = number
+  default     = 10
+}
+
+variable "api_throttling_rate_limit" {
+  description = "Steady requests per second allowed on the API stage."
+  type        = number
+  default     = 10
+}
+
+variable "api_throttling_burst_limit" {
+  description = "Burst of requests allowed on the API stage."
+  type        = number
+  default     = 20
+}
