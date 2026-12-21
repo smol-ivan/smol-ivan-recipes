@@ -1,6 +1,7 @@
 # Role assumed by GitHub Actions through OIDC (the provider lives in smol-ivan-infra).
-# It only trusts this repository on the main branch and, for now, can only read the database
-# URL. Later chunks add the permissions they need.
+# It only trusts this repository on the main branch. It can read the database URL (migrations)
+# and deploy the API: push images to ECR and update the code of the API function. Later chunks
+# add the permissions they need.
 data "aws_iam_policy_document" "github_actions_trust" {
   statement {
     actions = ["sts:AssumeRoleWithWebIdentity"]
@@ -59,4 +60,46 @@ resource "aws_iam_role_policy" "read_database_url" {
   name   = "read-database-url"
   role   = aws_iam_role.github_actions.id
   policy = data.aws_iam_policy_document.read_database_url.json
+}
+
+# Deploy the API: push to the one ECR repository and update the code of the one function.
+# The function ARN is built by name (local.api_function_arn) so this policy can be applied before
+# the function exists.
+data "aws_iam_policy_document" "deploy_api" {
+  # Not resource-scoped: GetAuthorizationToken has no resource-level permissions.
+  statement {
+    sid       = "EcrLogin"
+    actions   = ["ecr:GetAuthorizationToken"]
+    resources = ["*"]
+  }
+
+  statement {
+    sid = "PushApiImage"
+    actions = [
+      "ecr:BatchCheckLayerAvailability",
+      "ecr:InitiateLayerUpload",
+      "ecr:UploadLayerPart",
+      "ecr:CompleteLayerUpload",
+      "ecr:PutImage",
+      "ecr:BatchGetImage",
+      "ecr:DescribeImages",
+    ]
+    resources = [aws_ecr_repository.api.arn]
+  }
+
+  statement {
+    sid = "UpdateApiFunction"
+    actions = [
+      "lambda:UpdateFunctionCode",
+      "lambda:GetFunction",
+      "lambda:GetFunctionConfiguration",
+    ]
+    resources = [local.api_function_arn]
+  }
+}
+
+resource "aws_iam_role_policy" "deploy_api" {
+  name   = "deploy-api"
+  role   = aws_iam_role.github_actions.id
+  policy = data.aws_iam_policy_document.deploy_api.json
 }
