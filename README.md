@@ -169,7 +169,7 @@ ESLint on staged files, and Ruff on staged Python files. `pnpm install` installs
 
 `services/api` is a FastAPI service with async SQLAlchemy 2 (asyncpg), Alembic migrations and
 settings from environment variables (pydantic-settings). It is designed to run on AWS Lambda
-(through Mangum) later: the database engine is created in the app lifespan, not at import time,
+(through the AWS Lambda Web Adapter): the database engine is created in the app lifespan, not at import time,
 and the connection pool is small with a configurable connect timeout, so a serverless database
 has time to wake up.
 
@@ -226,23 +226,25 @@ https://fdc.nal.usda.gov/api-key-signup in `USDA_API_KEY` (API only; it never re
 All settings come from environment variables (a local `.env` file is also read). See
 [`services/api/.env.example`](services/api/.env.example) for the full list.
 
-| Variable             | Default       | Description                                                               |
-| -------------------- | ------------- | ------------------------------------------------------------------------- |
-| `DATABASE_URL`       | required      | Postgres URL; `postgresql://` becomes `+asyncpg`, `sslmode` becomes `ssl` |
-| `DB_POOL_SIZE`       | `2`           | Connections kept in the pool                                              |
-| `DB_MAX_OVERFLOW`    | `3`           | Extra connections allowed above the pool size                             |
-| `DB_POOL_TIMEOUT`    | `30`          | Seconds to wait for a free pooled connection                              |
-| `DB_CONNECT_TIMEOUT` | `15`          | Seconds to wait for a new connection (serverless cold start)              |
-| `DB_POOL_RECYCLE`    | `300`         | Seconds before a pooled connection is replaced                            |
-| `DB_USE_NULL_POOL`   | `false`       | Open one connection per request instead of pooling                        |
-| `LOG_LEVEL`          | `INFO`        | Python log level                                                          |
-| `APP_ENV`            | `development` | Deployment environment; `production` makes the seed refuse to run         |
-| `CORS_ORIGINS`       | empty         | Browser origins allowed to call the API, comma separated                  |
-| `USDA_API_KEY`       | empty         | USDA FoodData Central key; empty disables the nutrient search             |
-| `BEDROCK_REGION`     | `us-west-2`   | AWS region of Amazon Bedrock (Oregon)                                     |
-| `BEDROCK_MODEL_ID`   | see below     | Inference profile id of the Claude model used for ingestion               |
-| `INGEST_MAX_TOKENS`  | `4096`        | Cap on the model's output tokens per call                                 |
-| `INGEST_TIMEOUT_S`   | `60`          | Seconds to wait for the model                                             |
+| Variable                                                   | Default       | Description                                                               |
+| ---------------------------------------------------------- | ------------- | ------------------------------------------------------------------------- |
+| `DATABASE_URL`                                             | required      | Postgres URL; `postgresql://` becomes `+asyncpg`, `sslmode` becomes `ssl` |
+| `DB_POOL_SIZE`                                             | `2`           | Connections kept in the pool                                              |
+| `DB_MAX_OVERFLOW`                                          | `3`           | Extra connections allowed above the pool size                             |
+| `DB_POOL_TIMEOUT`                                          | `30`          | Seconds to wait for a free pooled connection                              |
+| `DB_CONNECT_TIMEOUT`                                       | `15`          | Seconds to wait for a new connection (serverless cold start)              |
+| `DB_POOL_RECYCLE`                                          | `300`         | Seconds before a pooled connection is replaced                            |
+| `DB_USE_NULL_POOL`                                         | `false`       | Open one connection per request instead of pooling                        |
+| `LOG_LEVEL`                                                | `INFO`        | Python log level                                                          |
+| `APP_ENV`                                                  | `development` | Deployment environment; `production` makes the seed refuse to run         |
+| `PUBLISHED_ONLY`                                           | `false`       | Serve only published recipes (drafts hidden); set on the deployed API     |
+| `DATABASE_URL_SSM_PARAMETER`, `USDA_API_KEY_SSM_PARAMETER` | unset         | Name of an SSM parameter to read the secret from at startup (Lambda)      |
+| `CORS_ORIGINS`                                             | empty         | Browser origins allowed to call the API, comma separated                  |
+| `USDA_API_KEY`                                             | empty         | USDA FoodData Central key; empty disables the nutrient search             |
+| `BEDROCK_REGION`                                           | `us-west-2`   | AWS region of Amazon Bedrock (Oregon)                                     |
+| `BEDROCK_MODEL_ID`                                         | see below     | Inference profile id of the Claude model used for ingestion               |
+| `INGEST_MAX_TOKENS`                                        | `4096`        | Cap on the model's output tokens per call                                 |
+| `INGEST_TIMEOUT_S`                                         | `60`          | Seconds to wait for the model                                             |
 
 `INGEST_MAX_TEXT_CHARS`, `INGEST_MAX_IMAGES`, `INGEST_MAX_IMAGE_BYTES` and `INGEST_IMAGE_MAX_SIDE`
 (in `.env.example`) limit what `POST /ingest` accepts.
@@ -369,7 +371,7 @@ CI runs the web job when the frontend, root tooling or the API changes, and the 
 Infrastructure lives in [`infra/`](infra) (Terraform, one environment: `prod`). The shared pieces
 (state bucket, GitHub OIDC provider, Route 53 zone, budget) come from
 [smol-ivan/smol-ivan-infra](https://github.com/smol-ivan/smol-ivan-infra) through SSM parameters under
-`/shared/`. So far this repository deploys the database and its secrets; the API, the frontend and
+`/shared/`. So far this repository deploys the database, its secrets and the API; the frontend and
 authentication follow in later chunks (see [`docs/PLAN.md`](docs/PLAN.md)).
 
 | What                  | Where                                                                                |
@@ -377,7 +379,8 @@ authentication follow in later chunks (see [`docs/PLAN.md`](docs/PLAN.md)).
 | Postgres              | Neon project in `aws-us-west-2` (free plan, scales to zero after 5 min)              |
 | `DATABASE_URL`        | SSM `SecureString` `/smol-ivan-recipes/prod/database-url`                            |
 | `USDA_API_KEY`        | SSM `SecureString` `/smol-ivan-recipes/prod/usda-api-key`                            |
-| GitHub Actions (OIDC) | Role `smol-ivan-recipes-prod-github-actions`: `main` only, reads `database-url` only |
+| API                   | ECR + Lambda (arm64, Lambda Web Adapter) behind an HTTP API: read-only routes only   |
+| GitHub Actions (OIDC) | Role `smol-ivan-recipes-prod-github-actions`: `main` only; migrations and API deploy |
 
 The Neon connection string reaches SSM through a write-only argument, so it is never in the
 Terraform state. Neither Terraform nor this repository holds any secret value.
@@ -419,6 +422,38 @@ an agent or by CI.
    `alembic upgrade head` against the empty database. It never prints the URL. After that it runs
    by itself on every push to `main` that changes `services/api/alembic/`. The seed is never run
    in production; recipes are loaded later from a backup (`python -m app.backup import`).
+
+### Deploying the API: your steps, in order
+
+The API is public but **read-only** until authentication exists (Phase 5): the HTTP API only has
+`GET /health`, `GET /recipes` and `GET /recipes/{slug}`, and the Lambda serves published recipes
+only (`PUBLISHED_ONLY`). The Lambda gets the _names_ of its SSM parameters, never their values.
+The function cannot exist without an image, so the first deployment has an extra step. From
+`infra/`, after the database steps above:
+
+1. **ECR and the CI permissions first** (the function is not created yet):
+   ```sh
+   terraform apply -target=aws_ecr_repository.api \
+     -target=aws_ecr_lifecycle_policy.api -target=aws_iam_role_policy.deploy_api
+   ```
+2. **Push the first image from CI.** Merge this branch to `main` (a push changing `services/api`
+   runs the deploy job) or run it by hand:
+   `gh workflow run ci.yml --ref main -f deploy_api=true`. The job builds the arm64 image, pushes
+   it tagged with the commit SHA and notes that the function does not exist yet. Copy that SHA.
+3. **Create the function and the API Gateway** with that tag:
+   ```sh
+   terraform apply -var api_image_tag=<commit sha>
+   ```
+4. **Tell GitHub the public URL** (a repository variable, not a secret):
+   ```sh
+   gh variable set API_URL --body "$(terraform output -raw api_url)"
+   curl "$(terraform output -raw api_url)/health"   # the first call wakes up Neon
+   ```
+
+From then on every push to `main` that changes `services/api` migrates (if needed), builds,
+pushes, updates the function, waits for it and smoke-tests `GET /health`. Terraform ignores
+`image_uri`, so later applies never roll the function back. A migration is applied before the
+new code, so it must be backward compatible.
 
 Rotating the database password: change the role in Neon, then raise `value_wo_version` in
 `infra/parameters.tf` and apply. Terraform cannot see write-only values, so the version is what
