@@ -479,8 +479,8 @@ CI runs the web job when the frontend, root tooling or the API changes, and the 
 Infrastructure lives in [`infra/`](infra) (Terraform, one environment: `prod`). The shared pieces
 (state bucket, GitHub OIDC provider, Route 53 zone, budget) come from
 [smol-ivan/smol-ivan-infra](https://github.com/smol-ivan/smol-ivan-infra) through SSM parameters under
-`/shared/`. This repository deploys the database, its secrets, the API, the static site and the
-Cognito sign-in, publishes the site by hand and runs a daily maintenance task (see
+`/shared/`. This repository deploys the database, its secrets, the API, the static site on its own
+domain and the Cognito sign-in, publishes the site by hand and runs a daily maintenance task (see
 [`docs/PLAN.md`](docs/PLAN.md) for what comes next).
 
 | What                  | Where                                                                             |
@@ -493,6 +493,7 @@ Cognito sign-in, publishes the site by hand and runs a daily maintenance task (s
 | API                   | ECR + Lambda (arm64, Lambda Web Adapter) behind an HTTP API with a JWT authorizer |
 | Sign-in               | Cognito user pool (Essentials), managed login, required TOTP, one admin-made user |
 | Site                  | Private S3 bucket behind CloudFront (Origin Access Control); the API under `/api` |
+| Domain                | `recetas.smol-ivan.xyz`: Route 53 alias records, ACM certificate in `us-east-1`   |
 | GitHub Actions (OIDC) | Role `smol-ivan-recipes-prod-github-actions`: `main` only; migrations and deploys |
 
 The Neon connection string reaches SSM through a write-only argument, so it is never in the
@@ -578,8 +579,9 @@ tells it to push a new one.
 ### Deploying the web: your steps, in order
 
 One CloudFront distribution serves the static site from a private S3 bucket and the API under
-`/api`, so the browser talks to a single origin and needs no CORS. Until the own subdomain is
-connected, the site lives on its `cloudfront.net` domain.
+`/api`, so the browser talks to a single origin and needs no CORS. The site lives on its own
+domain (see [Connecting the own domain](#connecting-the-own-domain-your-steps-in-order)); the
+distribution's `cloudfront.net` domain serves the same site.
 
 - **Pages.** Astro builds `/recetas/<slug>/index.html`, and S3 behind Origin Access Control does
   not resolve index documents: a CloudFront Function (`infra/cloudfront-functions/`) maps `/`,
@@ -738,6 +740,52 @@ aws lambda invoke --function-name smol-ivan-recipes-prod-api \
   --cli-binary-format raw-in-base64-out \
   --payload '{"task": "prune-ingest-attempts", "days": 30}' /dev/stdout
 ```
+
+### Connecting the own domain: your steps, in order
+
+The site answers on `recetas.<zone>`, where the zone is the Route 53 hosted zone of
+smol-ivan-infra (SSM `/shared/dns/zone_id` and `/shared/dns/zone_name`) and the subdomain is the
+`domain_subdomain` variable (`recetas` by default). Terraform requests an ACM certificate in
+`us-east-1` (CloudFront only takes certificates from there; a provider alias is used for it
+alone), validates it with a DNS record in the zone, adds the domain to the distribution (SNI only,
+`TLSv1.2_2021`) and creates A and AAAA alias records. ACM renews the certificate by itself while
+the validation record stays.
+
+The `cloudfront.net` domain keeps working, and its URLs stay in the Cognito web client next to the
+new ones; removing them is pending, and the 301 redirect to the own domain is
+[issue #23](https://github.com/smol-ivan/smol-ivan-recipes/issues/23). The web needs no change: the
+sign-in builds its callback and logout URLs from the page's origin, the API is the relative
+`/api`, and the CSP only names `'self'` and the Cognito domain.
+
+From `infra/`:
+
+1. **Plan and apply.** The plan adds the certificate, its validation, the validation record and
+   the A and AAAA records, and updates in place the distribution (alias and certificate) and the
+   web client (callback and logout URLs): 5 to add, 4 to change, 0 to destroy. The other two
+   in-place changes, the bucket policy and the CI deploy policy, are rewritten with the same
+   content (they read the distribution's ARN, which does not change). The apply waits for ACM
+   (usually a few minutes) and then for the distribution to deploy.
+   ```sh
+   terraform plan
+   terraform apply
+   ```
+2. **Check the domain** (DNS may take a few minutes to reach your resolver):
+   ```sh
+   curl -sI "$(terraform output -raw web_url)/" | grep -iE '^(HTTP|strict-transport)'
+   curl -s "$(terraform output -raw web_url)/api/health"
+   curl -sI "$(terraform output -raw cloudfront_url)/" | head -n 1   # the old domain still answers
+   ```
+3. **Sign in** at `https://recetas.<zone>/admin`. Sessions live in `sessionStorage`, which is per
+   origin: a session on the `cloudfront.net` domain does not carry over.
+4. **Point the smoke test at the own domain** (repository variable):
+   ```sh
+   gh variable set WEB_URL --body "$(terraform output -raw web_url)"
+   ```
+5. **Merge** to `main`. The change touches only `infra/` and the docs, so no deploy runs; run one
+   by hand to smoke-test the own domain:
+   ```sh
+   gh workflow run ci.yml --ref main -f deploy_web=true -f site_only=true
+   ```
 
 ### Checking the Terraform code
 
