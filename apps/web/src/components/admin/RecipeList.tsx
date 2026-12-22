@@ -4,6 +4,7 @@ import { categoryLabels, statusLabels } from '../../lib/labels';
 import { recipeCode } from '../../lib/recipe-code';
 import type { RecipeSummary } from '../../types/recipe';
 import { ConfirmDialog } from './ConfirmDialog';
+import { PublishBar, usePublishStatus } from './PublishBar';
 import { buttonClass, Icon, messageOf } from './ui';
 
 const dateFormat = new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium', timeStyle: 'short' });
@@ -16,6 +17,8 @@ export default function RecipeList() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const publish = usePublishStatus();
+  const pendingIds = new Set(publish.status?.pending_recipe_ids ?? []);
 
   useEffect(() => {
     listAllRecipes()
@@ -33,10 +36,11 @@ export default function RecipeList() {
       setNotice(
         `Borraste «${toDelete.title}». ` +
           (toDelete.status === 'published'
-            ? 'Su página pública desaparece después del siguiente build.'
+            ? 'Su página pública desaparece cuando publiques los cambios.'
             : ''),
       );
       setToDelete(null);
+      void publish.refresh();
     } catch (error) {
       setDeleteError(messageOf(error));
     } finally {
@@ -60,6 +64,8 @@ export default function RecipeList() {
           Nueva receta
         </a>
       </div>
+
+      <PublishBar status={publish.status} error={publish.error} refresh={publish.refresh} />
 
       {notice && (
         <p
@@ -111,7 +117,10 @@ export default function RecipeList() {
                   </td>
                   <td class="px-4 py-3 text-secondary">{categoryLabels[recipe.category]}</td>
                   <td class="px-4 py-3">
-                    <StatusBadge status={recipe.status} />
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <StatusBadge status={recipe.status} />
+                      {pendingIds.has(recipe.id) && <PendingBadge />}
+                    </div>
                   </td>
                   <td class="px-4 py-3 text-secondary">
                     {dateFormat.format(new Date(recipe.updated_at))}
@@ -175,6 +184,18 @@ export function StatusBadge({ status }: { status: RecipeSummary['status'] }) {
       }`}
     >
       {statusLabels[status]}
+    </span>
+  );
+}
+
+/** The public site does not show this recipe's latest changes yet. */
+export function PendingBadge() {
+  return (
+    <span
+      class="inline-flex items-center rounded border border-dashed border-primary px-2 py-0.5 font-mono text-label-sm uppercase tracking-wider text-primary"
+      title="Tiene cambios que la página pública todavía no muestra"
+    >
+      Sin publicar
     </span>
   );
 }

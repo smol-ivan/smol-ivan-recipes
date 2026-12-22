@@ -46,3 +46,10 @@ export type IngredientInUse = Schemas['IngredientInUse'];
 
 // USDA FoodData Central, through the API's proxy.
 export type UsdaFood = Schemas['UsdaFood'];
+
+// Publishing the site by hand (/admin/publish).
+export type PublishStatusRead = Schemas['PublishStatusRead'];
+export type PublishRunRead = Schemas['PublishRunRead'];
+export type PendingRecipe = Schemas['PendingRecipe'];
+export type PendingChangeKind = Schemas['PendingChangeKind'];
+export type PublishStatus = Schemas['PublishStatus'];
