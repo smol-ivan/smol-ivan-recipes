@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import health, ingest, ingredients, nutrition_sources, publish, recipes
+from app.api import health, ingest, ingredients, internal, nutrition_sources, publish, recipes
 from app.config import Settings, get_settings
 from app.db import create_engine, create_sessionmaker
 from app.ingest.attempts import configure_event_logging
@@ -58,6 +58,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(ingest.router)
     app.include_router(nutrition_sources.router)
     app.include_router(publish.router)
+    app.include_router(internal.router)
     return app
 
 
