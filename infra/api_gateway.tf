@@ -20,6 +20,8 @@ locals {
     "GET /ingest/attempts/{attempt_id}"    = true
     "GET /nutrition-sources/usda/search"   = true
     "GET /nutrition-sources/usda/{fdc_id}" = true
+    "POST /admin/publish"                  = true
+    "GET /admin/publish/status"            = true
   }
 }
 
