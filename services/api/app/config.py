@@ -95,13 +95,15 @@ class Settings(BaseSettings):
     # Where the token lives in SSM: on a 401 from GitHub it is read again from here once, so a
     # rotated token works without restarting the Lambda.
     github_dispatch_token_ssm_parameter: str | None = None
-    github_repository: str = Field(
+    # Not GITHUB_*: GitHub Actions sets GITHUB_REPOSITORY, GITHUB_WORKFLOW, GITHUB_REF and
+    # GITHUB_API_URL in every job, and they would silently replace these.
+    publish_repository: str = Field(
         default="smol-ivan/smol-ivan-recipes", pattern=r"^[\w.-]+/[\w.-]+$"
     )
-    github_workflow: str = "ci.yml"
-    github_ref: str = "main"
-    github_api_url: str = "https://api.github.com"
-    github_timeout_s: float = Field(default=10, gt=0)
+    publish_workflow: str = "ci.yml"
+    publish_ref: str = "main"
+    publish_github_api_url: str = "https://api.github.com"
+    publish_timeout_s: float = Field(default=10, gt=0)
 
     # AI ingestion (Amazon Bedrock). Credentials are never settings: boto3 finds them through
     # the standard AWS chain (AWS_PROFILE, SSO, environment, instance role).

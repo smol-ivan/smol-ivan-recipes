@@ -538,6 +538,21 @@ async def test_a_new_deploy_can_be_launched_after_a_failed_one(
     assert response.status_code == 202, response.text
 
 
+def test_github_actions_variables_do_not_change_the_target(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Every GitHub Actions job sets these; CI once launched ".../workflows/CI/dispatches".
+    monkeypatch.setenv("GITHUB_WORKFLOW", "CI")
+    monkeypatch.setenv("GITHUB_REF", "refs/pull/22/merge")
+    monkeypatch.setenv("GITHUB_REPOSITORY", "someone/else")
+    monkeypatch.setenv("GITHUB_API_URL", "https://github.example/api")
+    settings = Settings()
+    assert settings.publish_workflow == "ci.yml"
+    assert settings.publish_ref == "main"
+    assert settings.publish_repository == "smol-ivan/smol-ivan-recipes"
+    assert settings.publish_github_api_url == "https://api.github.com"
+
+
 # --- The workflow it launches ---------------------------------------------------------------
 
 

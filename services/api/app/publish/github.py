@@ -127,10 +127,11 @@ class GitHubActions:
         *,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:
-        self._repo_url = f"{settings.github_api_url.rstrip('/')}/repos/{settings.github_repository}"
-        self._workflow = settings.github_workflow
-        self._ref = settings.github_ref
-        self._timeout_s = settings.github_timeout_s
+        api_url = settings.publish_github_api_url.rstrip("/")
+        self._repo_url = f"{api_url}/repos/{settings.publish_repository}"
+        self._workflow = settings.publish_workflow
+        self._ref = settings.publish_ref
+        self._timeout_s = settings.publish_timeout_s
         self._tokens = tokens
         self._transport = transport
 
