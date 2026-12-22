@@ -1,6 +1,6 @@
 # One CloudFront distribution serves the static site from S3 and the API under /api, so the
-# browser talks to a single origin (no CORS). It uses the cloudfront.net domain until the own
-# subdomain is connected (D74).
+# browser talks to a single origin (no CORS). It answers on the own domain (domain.tf) and still
+# on its cloudfront.net domain, which keeps working during the transition (D74).
 
 locals {
   web_origin_id = "web-s3"
@@ -100,6 +100,7 @@ resource "aws_cloudfront_distribution" "web" {
   price_class     = "PriceClass_100"
   http_version    = "http2and3"
   is_ipv6_enabled = true
+  aliases         = [local.web_domain]
 
   origin {
     origin_id                = local.web_origin_id
@@ -174,8 +175,12 @@ resource "aws_cloudfront_distribution" "web" {
     }
   }
 
-  # The cloudfront.net certificate until the own subdomain is connected (D74).
+  # The own domain's certificate (domain.tf), taken from the validation so the distribution waits
+  # until ACM has issued it. SNI only (no dedicated IPs, which cost extra) and TLS 1.2 or later
+  # with modern ciphers. CloudFront still serves its own certificate on the cloudfront.net domain.
   viewer_certificate {
-    cloudfront_default_certificate = true
+    acm_certificate_arn      = aws_acm_certificate_validation.web.certificate_arn
+    ssl_support_method       = "sni-only"
+    minimum_protocol_version = "TLSv1.2_2021"
   }
 }

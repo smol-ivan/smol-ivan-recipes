@@ -5,8 +5,13 @@ locals {
   cognito_domain = "${aws_cognito_user_pool_domain.web.domain}.auth.${data.aws_region.current.region}.amazoncognito.com"
   cognito_issuer = "https://cognito-idp.${data.aws_region.current.region}.amazonaws.com/${aws_cognito_user_pool.users.id}"
 
-  # Where the site runs: CloudFront and the Astro dev server.
-  web_origins = ["https://${aws_cloudfront_distribution.web.domain_name}", "http://localhost:4321"]
+  # Where the site runs: the own domain, the cloudfront.net domain (until it is removed; see
+  # docs/PLAN.md, Pendientes) and the Astro dev server.
+  web_origins = [
+    "https://${local.web_domain}",
+    "https://${aws_cloudfront_distribution.web.domain_name}",
+    "http://localhost:4321",
+  ]
 }
 
 resource "aws_cognito_user_pool" "users" {
@@ -68,7 +73,7 @@ resource "aws_cognito_user_pool" "users" {
   }
 }
 
-# Cognito domain with a prefix (amazoncognito.com) until the own domain is connected (D74).
+# Cognito domain with a prefix (amazoncognito.com); an own sign-in domain is pending (docs/PLAN.md).
 resource "aws_cognito_user_pool_domain" "web" {
   domain                = var.cognito_domain_prefix
   user_pool_id          = aws_cognito_user_pool.users.id

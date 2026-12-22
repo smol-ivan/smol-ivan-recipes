@@ -40,7 +40,12 @@ output "api_function_name" {
 }
 
 output "web_url" {
-  description = "Public URL of the site (CloudFront): set it as the WEB_URL repository variable."
+  description = "Public URL of the site (own domain): set it as the WEB_URL repository variable."
+  value       = "https://${local.web_domain}"
+}
+
+output "cloudfront_url" {
+  description = "The distribution's cloudfront.net URL, which keeps serving the same site."
   value       = "https://${aws_cloudfront_distribution.web.domain_name}"
 }
 
