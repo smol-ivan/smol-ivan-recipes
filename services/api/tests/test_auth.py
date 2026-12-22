@@ -293,6 +293,8 @@ async def test_protected_route_tokens(
         ("GET", "/ingest/attempts/ing_abc123"),
         ("GET", "/nutrition-sources/usda/search?q=tomato"),
         ("GET", "/nutrition-sources/usda/170457"),
+        ("POST", "/admin/publish"),
+        ("GET", "/admin/publish/status"),
     ],
 )
 async def test_every_private_route_needs_a_token(
