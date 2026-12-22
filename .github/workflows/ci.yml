@@ -4,8 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
-  # Manual run, used for the first migration against the empty Neon database, for the first
-  # image push (see the README) and, from chunk 6, to rebuild the site when a recipe is published.
+  # Manual run, used for the first migration against the empty Neon database and for the first
+  # image push (see the README). The API launches it with deploy_web and site_only when the
+  # admin presses "Publicar cambios" (POST /admin/publish, D96).
   workflow_dispatch:
     inputs:
       deploy_api:
@@ -16,12 +17,19 @@ on:
         description: Also build the site against the production API and deploy it
         type: boolean
         default: false
+      site_only:
+        description: Only rebuild and deploy the site, skipping migrate and deploy-api
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  # Site publications get their own group: a push to main queued behind them must not replace a
+  # publication that is still waiting (GitHub keeps one pending run per group). Their deploy-web
+  # job still waits for any other deploy through its own group.
+  group: ci-${{ github.ref }}${{ inputs.site_only && '-publish' || '' }}
   # Never cancel a run on main: it may be in the middle of a migration.
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
@@ -257,7 +265,7 @@ jobs:
     if: >-
       !cancelled() && github.ref == 'refs/heads/main'
       && (needs.api.result == 'success' || needs.api.result == 'skipped')
-      && (github.event_name == 'workflow_dispatch'
+      && ((github.event_name == 'workflow_dispatch' && !inputs.site_only)
       || (github.event_name == 'push' && needs.changes.outputs.migrations == 'true'))
     runs-on: ubuntu-latest
     permissions:
@@ -304,7 +312,7 @@ jobs:
       && (needs.api.result == 'success' || needs.api.result == 'skipped')
       && (needs.migrate.result == 'success' || needs.migrate.result == 'skipped')
       && ((github.event_name == 'push' && needs.changes.outputs.api_code == 'true')
-      || (github.event_name == 'workflow_dispatch' && inputs.deploy_api))
+      || (github.event_name == 'workflow_dispatch' && inputs.deploy_api && !inputs.site_only))
     runs-on: ubuntu-24.04-arm
     permissions:
       contents: read
@@ -402,9 +410,10 @@ jobs:
 
   # Builds the static site against the production API, syncs it to the S3 bucket, invalidates
   # CloudFront and smoke-tests the public URL. It runs after a push to main that changes the web,
-  # after a successful API deploy (the pages are built from the API), or by hand with deploy_web
-  # (chunk 6 will trigger it when a recipe is published). If the push changed the API, the web
-  # waits for that API deploy to succeed.
+  # after a successful API deploy (the pages are built from the API), or by hand with deploy_web,
+  # which is how "Publicar cambios" launches it (with site_only). If the push changed the API, the
+  # web waits for that API deploy to succeed. The API reads this job's conclusion by its name to
+  # clear the pending changes (app/publish/service.py): keep the name in sync.
   deploy-web:
     name: Deploy web (prod)
     needs: [changes, web, deploy-api]
@@ -420,7 +429,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    # One deploy at a time, and never cancelled halfway.
+    # One deploy at a time, and a deploy in progress is never cancelled.
     concurrency:
       group: deploy-web-prod
       cancel-in-progress: false
@@ -525,8 +534,9 @@ jobs:
           grep -qi '^strict-transport-security:' <<< "$headers" \
             || { echo "::error::GET / has no Strict-Transport-Security header"; failed=1; }
 
-          # The first page the build produced; production may have no published recipe yet (then
-          # there is no recetas/ folder at all).
+          # The first recipe page the build produced. It is only skipped when the production API
+          # confirms there is no published recipe; a build without recipe pages while the API
+          # lists some (or cannot be asked) fails.
           slug=""
           if [ -d apps/web/dist/recetas ]; then
             slug="$(find apps/web/dist/recetas -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | head -n 1)"
@@ -534,7 +544,13 @@ jobs:
           if [ -n "$slug" ]; then
             expect 200 "/recetas/$slug/"
           else
-            echo "::notice::No published recipe yet: the recipe page check was skipped."
+            published="$(curl -sf --max-time 25 "${API_URL%/}/recipes?limit=1" | jq 'length' || true)"
+            if [ "$published" = "0" ]; then
+              echo "::notice::No published recipe yet: the recipe page check was skipped."
+            else
+              echo "::error::The build produced no recipe page, but the API lists published recipes (or could not be asked: '$published')."
+              failed=1
+            fi
           fi
 
           expect 200 /api/health
