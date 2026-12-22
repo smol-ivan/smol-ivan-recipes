@@ -18,7 +18,7 @@ from app.models import (
 )
 from app.models.enums import RecipeCategory, RecipeRole, RecipeStatus
 from app.nutrition import IngredientLine, Nutrients, RecipeNutrition, calculate
-from app.repositories import ConflictError, InvalidReferenceError, UnitConversionFailed
+from app.repositories import ConflictError, InvalidReferenceError, UnitConversionFailed, publish
 from app.schemas.recipe import (
     NutritionPreview,
     NutritionPreviewIn,
@@ -100,6 +100,15 @@ async def create_recipe(session: AsyncSession, data: RecipeCreate) -> Recipe:
     recipe.steps = _step_rows(data.steps)
     recipe.notes = _note_rows(data.notes)
     session.add(recipe)
+    await _flush(session)
+    publish.record_recipe_change(
+        session,
+        recipe_id=recipe.id,
+        slug=recipe.slug,
+        title=recipe.title,
+        before=None,
+        after=recipe.status,
+    )
 
     await _commit(session)
     return await _reload(session, data.slug)
@@ -114,6 +123,7 @@ async def update_recipe(session: AsyncSession, recipe: Recipe, data: RecipeUpdat
     if data.ingredients is not None:
         lines = await resolve_ingredient_lines(session, data.ingredients)
 
+    status_before = recipe.status
     for field, value in changes.items():
         setattr(recipe, field, value)
     # Bump the timestamp even when only child rows change.
@@ -137,6 +147,14 @@ async def update_recipe(session: AsyncSession, recipe: Recipe, data: RecipeUpdat
         recipe.steps = _step_rows(data.steps)
     if data.notes is not None:
         recipe.notes = _note_rows(data.notes)
+    publish.record_recipe_change(
+        session,
+        recipe_id=recipe.id,
+        slug=recipe.slug,
+        title=recipe.title,
+        before=status_before,
+        after=recipe.status,
+    )
 
     await _commit(session)
     return await _reload(session, recipe.slug)
@@ -144,7 +162,21 @@ async def update_recipe(session: AsyncSession, recipe: Recipe, data: RecipeUpdat
 
 async def delete_recipe(session: AsyncSession, slug: str) -> bool:
     """Delete a recipe and, through ON DELETE CASCADE, its child rows. False if not found."""
-    deleted = await session.scalar(delete(Recipe).where(Recipe.slug == slug).returning(Recipe.id))
+    statement = (
+        delete(Recipe)
+        .where(Recipe.slug == slug)
+        .returning(Recipe.id, Recipe.slug, Recipe.title, Recipe.status)
+    )
+    deleted = (await session.execute(statement)).one_or_none()
+    if deleted is not None:
+        publish.record_recipe_change(
+            session,
+            recipe_id=deleted.id,
+            slug=deleted.slug,
+            title=deleted.title,
+            before=deleted.status,
+            after=None,
+        )
     await session.commit()
     return deleted is not None
 
@@ -360,6 +392,15 @@ def _note_rows(items: list[RecipeNoteIn]) -> list[RecipeNote]:
 async def _ensure_slug_is_free(session: AsyncSession, slug: str) -> None:
     if await session.scalar(select(exists().where(Recipe.slug == slug))):
         raise ConflictError(f"A recipe with slug {slug!r} already exists")
+
+
+async def _flush(session: AsyncSession) -> None:
+    try:
+        await session.flush()
+    except IntegrityError as error:
+        # A concurrent request took the slug (or a tag name) between the check and the flush.
+        await session.rollback()
+        raise ConflictError("The recipe conflicts with an existing one") from error
 
 
 async def _commit(session: AsyncSession) -> None:
