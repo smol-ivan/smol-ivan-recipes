@@ -123,8 +123,9 @@ site's own origin. `PUBLIC_COGNITO_DOMAIN`, `PUBLIC_COGNITO_CLIENT_ID` and
 The private tools live under `/admin`, and no public page links to them: the recipe list with
 drafts, the editor (`/admin/editar`, or `/admin/editar?slug=...` to edit) and the AI ingestion
 (`/admin/ingesta`). They are Preact islands that call the API from the browser, so the API must allow the
-dev server's origin in `CORS_ORIGINS` (Docker Compose does). Saved changes reach the public pages
-on the next build. Screenshots for the ingestion are reduced in the browser before the upload
+dev server's origin in `CORS_ORIGINS` (Docker Compose does). Changes that affect the public pages
+stay pending until you press «Publicar cambios» in `/admin` (see
+[Publishing changes](#publishing-changes-your-steps-in-order)); locally nothing is deployed. Screenshots for the ingestion are reduced in the browser before the upload
 (1568 px on the longest side, JPEG, 3 MB in total), so they fit Lambda's 6 MB request limit.
 
 The TypeScript types for the API (`apps/web/src/types/api.gen.ts`) are generated from its OpenAPI
@@ -233,27 +234,29 @@ https://fdc.nal.usda.gov/api-key-signup in `USDA_API_KEY` (API only; it never re
 All settings come from environment variables (a local `.env` file is also read). See
 [`services/api/.env.example`](services/api/.env.example) for the full list.
 
-| Variable                                                   | Default       | Description                                                               |
-| ---------------------------------------------------------- | ------------- | ------------------------------------------------------------------------- |
-| `DATABASE_URL`                                             | required      | Postgres URL; `postgresql://` becomes `+asyncpg`, `sslmode` becomes `ssl` |
-| `DB_POOL_SIZE`                                             | `2`           | Connections kept in the pool                                              |
-| `DB_MAX_OVERFLOW`                                          | `3`           | Extra connections allowed above the pool size                             |
-| `DB_POOL_TIMEOUT`                                          | `30`          | Seconds to wait for a free pooled connection                              |
-| `DB_CONNECT_TIMEOUT`                                       | `15`          | Seconds to wait for a new connection (serverless cold start)              |
-| `DB_POOL_RECYCLE`                                          | `300`         | Seconds before a pooled connection is replaced                            |
-| `DB_USE_NULL_POOL`                                         | `false`       | Open one connection per request instead of pooling                        |
-| `LOG_LEVEL`                                                | `INFO`        | Python log level                                                          |
-| `APP_ENV`                                                  | `development` | Deployment environment; `production` makes the seed refuse to run         |
-| `PUBLISHED_ONLY`                                           | `false`       | Anonymous requests only see published recipes; set on the deployed API    |
-| `AUTH_ENABLED`                                             | `false`       | Require Cognito access tokens; must be `true` with `APP_ENV=production`   |
-| `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID`                | unset         | User pool and web client whose tokens are accepted (with `AUTH_ENABLED`)  |
-| `DATABASE_URL_SSM_PARAMETER`, `USDA_API_KEY_SSM_PARAMETER` | unset         | Name of an SSM parameter to read the secret from at startup (Lambda)      |
-| `CORS_ORIGINS`                                             | empty         | Browser origins allowed to call the API, comma separated                  |
-| `USDA_API_KEY`                                             | empty         | USDA FoodData Central key; empty disables the nutrient search             |
-| `BEDROCK_REGION`                                           | `us-west-2`   | AWS region of Amazon Bedrock (Oregon)                                     |
-| `BEDROCK_MODEL_ID`                                         | see below     | Inference profile id of the Claude model used for ingestion               |
-| `INGEST_MAX_TOKENS`                                        | `4096`        | Cap on the model's output tokens per call                                 |
-| `INGEST_TIMEOUT_S`                                         | `25`          | Seconds to wait for the model (API Gateway allows 30 s per request)       |
+| Variable                                                   | Default       | Description                                                                                         |
+| ---------------------------------------------------------- | ------------- | --------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                             | required      | Postgres URL; `postgresql://` becomes `+asyncpg`, `sslmode` becomes `ssl`                           |
+| `DB_POOL_SIZE`                                             | `2`           | Connections kept in the pool                                                                        |
+| `DB_MAX_OVERFLOW`                                          | `3`           | Extra connections allowed above the pool size                                                       |
+| `DB_POOL_TIMEOUT`                                          | `30`          | Seconds to wait for a free pooled connection                                                        |
+| `DB_CONNECT_TIMEOUT`                                       | `15`          | Seconds to wait for a new connection (serverless cold start)                                        |
+| `DB_POOL_RECYCLE`                                          | `300`         | Seconds before a pooled connection is replaced                                                      |
+| `DB_USE_NULL_POOL`                                         | `false`       | Open one connection per request instead of pooling                                                  |
+| `LOG_LEVEL`                                                | `INFO`        | Python log level                                                                                    |
+| `APP_ENV`                                                  | `development` | Deployment environment; `production` makes the seed refuse to run                                   |
+| `PUBLISHED_ONLY`                                           | `false`       | Anonymous requests only see published recipes; set on the deployed API                              |
+| `AUTH_ENABLED`                                             | `false`       | Require Cognito access tokens; must be `true` with `APP_ENV=production`                             |
+| `COGNITO_USER_POOL_ID`, `COGNITO_CLIENT_ID`                | unset         | User pool and web client whose tokens are accepted (with `AUTH_ENABLED`)                            |
+| `DATABASE_URL_SSM_PARAMETER`, `USDA_API_KEY_SSM_PARAMETER` | unset         | Name of an SSM parameter to read the secret from at startup (Lambda)                                |
+| `CORS_ORIGINS`                                             | empty         | Browser origins allowed to call the API, comma separated                                            |
+| `PUBLISH_ENABLED`                                          | `false`       | Let `POST /admin/publish` launch the site deploy on GitHub; `true` on the deployed API              |
+| `GITHUB_DISPATCH_TOKEN`                                    | unset         | Fine-grained GitHub token for that call (in production, from `GITHUB_DISPATCH_TOKEN_SSM_PARAMETER`) |
+| `USDA_API_KEY`                                             | empty         | USDA FoodData Central key; empty disables the nutrient search                                       |
+| `BEDROCK_REGION`                                           | `us-west-2`   | AWS region of Amazon Bedrock (Oregon)                                                               |
+| `BEDROCK_MODEL_ID`                                         | see below     | Inference profile id of the Claude model used for ingestion                                         |
+| `INGEST_MAX_TOKENS`                                        | `4096`        | Cap on the model's output tokens per call                                                           |
+| `INGEST_TIMEOUT_S`                                         | `25`          | Seconds to wait for the model (API Gateway allows 30 s per request)                                 |
 
 `INGEST_MAX_TEXT_CHARS`, `INGEST_MAX_IMAGES`, `INGEST_MAX_IMAGE_BYTES` and `INGEST_IMAGE_MAX_SIDE`
 (in `.env.example`) limit what `POST /ingest` accepts.
@@ -390,7 +393,8 @@ attempt records how many.) Bump `PROMPT_VERSION` in `app/ingest/prompt.py` whene
 the schema changes; a test fails until you do.
 
 Delete old attempts with `python -m app.ingest prune --days 90` (`--dry-run` only counts). In
-production this must run on a schedule.
+production the same deletion runs every day for attempts older than 30 days (see
+[Daily maintenance](#daily-maintenance)).
 
 There are no AWS keys in the repository or in `.env`. boto3 finds credentials through the standard
 AWS chain, so choose a profile in your shell. The Docker image has no AWS credentials, so for
@@ -476,13 +480,16 @@ Infrastructure lives in [`infra/`](infra) (Terraform, one environment: `prod`). 
 (state bucket, GitHub OIDC provider, Route 53 zone, budget) come from
 [smol-ivan/smol-ivan-infra](https://github.com/smol-ivan/smol-ivan-infra) through SSM parameters under
 `/shared/`. This repository deploys the database, its secrets, the API, the static site and the
-Cognito sign-in (see [`docs/PLAN.md`](docs/PLAN.md) for what comes next).
+Cognito sign-in, publishes the site by hand and runs a daily maintenance task (see
+[`docs/PLAN.md`](docs/PLAN.md) for what comes next).
 
 | What                  | Where                                                                             |
 | --------------------- | --------------------------------------------------------------------------------- |
 | Postgres              | Neon project in `aws-us-west-2` (free plan, scales to zero after 5 min)           |
 | `DATABASE_URL`        | SSM `SecureString` `/smol-ivan-recipes/prod/database-url`                         |
 | `USDA_API_KEY`        | SSM `SecureString` `/smol-ivan-recipes/prod/usda-api-key`                         |
+| GitHub dispatch token | SSM `SecureString` `/smol-ivan-recipes/prod/github-dispatch-token`                |
+| Daily maintenance     | EventBridge Scheduler invoking the API Lambda (prunes ingest attempts)            |
 | API                   | ECR + Lambda (arm64, Lambda Web Adapter) behind an HTTP API with a JWT authorizer |
 | Sign-in               | Cognito user pool (Essentials), managed login, required TOTP, one admin-made user |
 | Site                  | Private S3 bucket behind CloudFront (Origin Access Control); the API under `/api` |
@@ -527,7 +534,8 @@ an agent or by CI.
    assumes the role, reads `DATABASE_URL` from SSM and runs
    `alembic upgrade head` against the empty database. It never prints the URL. After that it runs
    by itself on every push to `main` that changes `services/api/alembic/`. The seed is never run
-   in production; recipes are loaded later from a backup (`python -m app.backup import`).
+   in production, and no backup is imported either: production starts empty and recipes are
+   created in `/admin`.
 
 ### Deploying the API: your steps, in order
 
@@ -609,8 +617,9 @@ From `infra/`, with the API already deployed:
 
 The `deploy-web` job builds against the production API with `PUBLIC_API_URL=/api`, uploads
 `_astro/` first and then the rest with `--delete`, invalidates `/*`, and smoke-tests through
-CloudFront: `/` and a recipe page answer 200 (the recipe check is skipped while nothing is
-published), `/api/health` answers 200 with JSON, a missing path answers 404, `/api/ingredients`
+CloudFront: `/` and a recipe page answer 200 (the recipe check is only skipped when the
+production API lists no published recipe; a build without recipe pages while it lists some
+fails), `/api/health` answers 200 with JSON, a missing path answers 404, `/api/ingredients`
 without a token answers 401 and `/admin/callback` answers 200. Assets the new build no longer
 uses are deleted last. It also runs after every successful API deploy, since the pages are built
 from the API. The build needs the `COGNITO_*` repository variables and fails without them.
@@ -653,6 +662,81 @@ PUBLIC_API_URL=/api PUBLIC_COGNITO_DOMAIN="$E2E_COGNITO_DOMAIN" PUBLIC_COGNITO_C
 pnpm astro preview --port 4322
 PLAYWRIGHT_BASE_URL=http://localhost:4322 pnpm screenshots:docker csp-login
 pnpm astro preview stop
+```
+
+### Publishing changes: your steps, in order
+
+The public site is static, and saving a recipe does not rebuild it: that is continuous delivery,
+not continuous deployment. Every change that affects the public pages is recorded as pending
+(`pending_changes` table): creating a published recipe, editing, publishing or unpublishing one
+that was or stays published, deleting a published one, and editing an ingredient that a published
+recipe uses. Drafts add nothing. `/admin` shows «N cambios sin publicar», a badge on each recipe
+with pending changes (deleted ones are listed in the summary) and the «Publicar cambios» button.
+
+The button calls `POST /admin/publish`, which launches `ci.yml` on `main` through
+`workflow_dispatch` with `deploy_web=true` and `site_only=true` (no migration, no API deploy) and
+keeps the id of the run GitHub returns. While that run is queued or running, the page asks
+`GET /admin/publish/status` every 5 seconds, and the API asks GitHub. The pending changes are
+cleared only when the `Deploy web (prod)` job of that run succeeds, and only those recorded before
+the button was pressed. If GitHub is down or refuses the call, the API answers 502 with the reason
+and nothing is lost. Deploys launched by a push to `main` do not clear pending changes; publish
+once more to clear them.
+
+**The token** is a fine-grained personal access token, kept in SSM and never in the repository:
+
+1. GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** →
+   Generate new token.
+2. **Resource owner:** `smol-ivan`. **Expiration:** a custom date 90 days ahead (GitHub emails you
+   before it expires; put a reminder in your calendar too).
+3. **Repository access:** _Only select repositories_ → `smol-ivan/smol-ivan-recipes`.
+4. **Permissions:** Repository permissions → **Actions: Read and write**. Nothing else. GitHub adds
+   _Metadata: Read-only_ to every fine-grained token by itself; it cannot be removed.
+5. Generate it and copy it. If `smol-ivan` is an organization that requires approval for
+   fine-grained tokens, approve it in the organization settings.
+
+From `infra/`:
+
+1. **Apply** the parameter (with a placeholder), the two routes, the Lambda variables
+   (`PUBLISH_ENABLED=true` and the parameter's name) and the daily schedule. Do it before merging;
+   the image running now ignores the new variables:
+   ```sh
+   terraform plan
+   terraform apply
+   ```
+2. **Put the token in SSM** without leaving it in your shell history: `read -rs` reads it without
+   echoing it, and the variable is removed right after.
+   ```sh
+   read -rs GH_TOKEN   # paste the token and press Enter
+   aws ssm put-parameter --name /smol-ivan-recipes/prod/github-dispatch-token \
+     --type SecureString --overwrite --value "$GH_TOKEN"
+   unset GH_TOKEN
+   aws ssm get-parameter --name /smol-ivan-recipes/prod/github-dispatch-token \
+     --query Parameter.Version   # a version number; the value is never printed
+   ```
+3. **Merge** to `main`: CI migrates (the new tables), deploys the API and then the web.
+4. **Try it:** in `/admin`, publish a recipe; the list shows «1 cambio sin publicar» and the
+   badge. Press «Publicar cambios»: the deploy goes from «en espera» to «en curso» and then
+   «Sitio actualizado», and the recipe is at `/recetas/<slug>/`. In the run, the smoke test step
+   prints `GET /recetas/<slug>/ -> 200` (not the "skipped" notice).
+
+**Rotating the token** (or replacing an expired one): create a new one as above and run step 2
+again. Nothing else: when GitHub answers 401, the API reads the parameter from SSM once more,
+skipping its cache, and retries; if GitHub still answers 401, `/admin` shows «GitHub rechazó el
+token: es inválido o expiró». Revoke the old token in GitHub afterwards.
+
+#### Daily maintenance
+
+EventBridge Scheduler invokes the API function every day at 04:00 (Mexico City) with
+`{"task": "prune-ingest-attempts", "days": 30}`, retrying twice within an hour. Lambda Web Adapter
+forwards an event that is not an HTTP request as a `POST` to its pass-through path,
+`/internal/events` (`AWS_LWA_PASS_THROUGH_PATH` in the Dockerfile). API Gateway has no route for
+it, so it cannot be called from the internet, and it only accepts that task. The result is logged
+as one JSON line (`"event": "scheduled_task"`). To run it now:
+
+```sh
+aws lambda invoke --function-name smol-ivan-recipes-prod-api \
+  --cli-binary-format raw-in-base64-out \
+  --payload '{"task": "prune-ingest-attempts", "days": 30}' /dev/stdout
 ```
 
 ### Checking the Terraform code

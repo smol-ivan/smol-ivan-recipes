@@ -3,6 +3,7 @@
 from app.models.base import Base
 from app.models.ingest_attempt import IngestAttempt
 from app.models.ingredient import NUTRIENT_COLUMNS, Ingredient, UnitConversion
+from app.models.publish import PendingChange, PublishRun
 from app.models.recipe import Recipe, RecipeIngredient, RecipeNote, Step, Tag, recipe_tags
 
 __all__ = [
@@ -10,6 +11,8 @@ __all__ = [
     "Base",
     "IngestAttempt",
     "Ingredient",
+    "PendingChange",
+    "PublishRun",
     "Recipe",
     "RecipeIngredient",
     "RecipeNote",

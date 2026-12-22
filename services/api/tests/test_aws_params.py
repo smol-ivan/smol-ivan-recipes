@@ -5,11 +5,12 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from app.aws_params import load_ssm_settings
+from app.aws_params import load_ssm_settings, read_parameter
 from app.config import get_settings
 
 DB = "/smol-ivan-recipes/prod/database-url"
 USDA = "/smol-ivan-recipes/prod/usda-api-key"
+GITHUB = "/smol-ivan-recipes/prod/github-dispatch-token"
 
 
 def _client(values: dict[str, str], invalid: list[str] | None = None) -> MagicMock:
@@ -63,3 +64,16 @@ def test_settings_are_built_once_and_cached(monkeypatch: pytest.MonkeyPatch) -> 
         assert first.usda_api_key.get_secret_value() == "key"
     finally:
         get_settings.cache_clear()
+
+
+def test_the_github_token_is_one_of_the_secrets() -> None:
+    client = _client({GITHUB: "github_pat_x"})
+    environ = {"GITHUB_DISPATCH_TOKEN_SSM_PARAMETER": GITHUB}
+    assert load_ssm_settings(environ, client) == {"github_dispatch_token": "github_pat_x"}
+
+
+def test_read_parameter_reads_one_value_now_with_decryption() -> None:
+    client = MagicMock()
+    client.get_parameter.return_value = {"Parameter": {"Name": GITHUB, "Value": "rotated"}}
+    assert read_parameter(GITHUB, client) == "rotated"
+    client.get_parameter.assert_called_once_with(Name=GITHUB, WithDecryption=True)

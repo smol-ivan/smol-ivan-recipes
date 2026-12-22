@@ -48,9 +48,13 @@ data "aws_iam_policy_document" "api_execution" {
   }
 
   statement {
-    sid       = "ReadSecrets"
-    actions   = ["ssm:GetParameter", "ssm:GetParameters"]
-    resources = [aws_ssm_parameter.database_url.arn, aws_ssm_parameter.usda_api_key.arn]
+    sid     = "ReadSecrets"
+    actions = ["ssm:GetParameter", "ssm:GetParameters"]
+    resources = [
+      aws_ssm_parameter.database_url.arn,
+      aws_ssm_parameter.usda_api_key.arn,
+      aws_ssm_parameter.github_dispatch_token.arn,
+    ]
   }
 
   statement {
@@ -109,7 +113,10 @@ resource "aws_lambda_function" "api" {
       COGNITO_CLIENT_ID          = aws_cognito_user_pool_client.web.id
       DATABASE_URL_SSM_PARAMETER = aws_ssm_parameter.database_url.name
       USDA_API_KEY_SSM_PARAMETER = aws_ssm_parameter.usda_api_key.name
-      BEDROCK_REGION             = data.aws_region.current.region
+      # "Publicar cambios" launches the site deploy through GitHub (D96, D98).
+      PUBLISH_ENABLED                     = "true"
+      GITHUB_DISPATCH_TOKEN_SSM_PARAMETER = aws_ssm_parameter.github_dispatch_token.name
+      BEDROCK_REGION                      = data.aws_region.current.region
       # Under the 30 s that API Gateway allows an integration (see the timeouts above).
       INGEST_TIMEOUT_S = "25"
     }

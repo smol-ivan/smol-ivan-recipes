@@ -18,6 +18,8 @@ import type {
   IngredientUpdate,
   NutritionPreview,
   NutritionPreviewIn,
+  PublishRunRead,
+  PublishStatusRead,
   RecipeCreate,
   RecipeDetail,
   RecipeSummary,
@@ -365,4 +367,14 @@ export function listIngestAttempts(limit = 100): Promise<IngestAttemptSummary[]>
 
 export function getIngestAttempt(attemptId: string): Promise<IngestAttemptDetail> {
   return request('GET', `/ingest/attempts/${encodeURIComponent(attemptId)}`);
+}
+
+/** Pending changes of the public site and the last deploy (followed on GitHub while it runs). */
+export function getPublishStatus(): Promise<PublishStatusRead> {
+  return request('GET', '/admin/publish/status', undefined, { timeoutMs: 20_000 });
+}
+
+/** Launch the site deploy. The pending changes are cleared only when it succeeds. */
+export function publishChanges(): Promise<PublishRunRead> {
+  return request('POST', '/admin/publish', undefined, { timeoutMs: 20_000 });
 }

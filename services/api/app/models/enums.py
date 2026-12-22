@@ -58,3 +58,24 @@ class IngestStatus(StrEnum):
     BEDROCK_ERROR = "bedrock_error"
     TIMEOUT = "timeout"
     BAD_INPUT = "bad_input"
+
+
+class PendingChangeKind(StrEnum):
+    """What changed in the public site since the last successful deploy (D97)."""
+
+    RECIPE_CREATED = "recipe_created"
+    RECIPE_UPDATED = "recipe_updated"
+    RECIPE_PUBLISHED = "recipe_published"
+    RECIPE_UNPUBLISHED = "recipe_unpublished"
+    RECIPE_DELETED = "recipe_deleted"
+    # An ingredient of a published recipe changed: its nutrition on the public page changes.
+    INGREDIENT_UPDATED = "ingredient_updated"
+
+
+class PublishStatus(StrEnum):
+    """State of a site deploy launched with ``POST /admin/publish``."""
+
+    QUEUED = "queued"
+    IN_PROGRESS = "in_progress"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"

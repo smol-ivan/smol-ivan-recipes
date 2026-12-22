@@ -296,6 +296,7 @@ export default function RecipeForm() {
     const keys = lineKeys;
     setSaving(true);
     try {
+      const wasPublished = saved?.status === 'published';
       const result = saved ? await updateRecipe(saved.slug, body) : await createRecipe(body);
       const created = saved === null;
       loadRecipe(result);
@@ -306,10 +307,12 @@ export default function RecipeForm() {
         '',
         `/admin/editar?slug=${encodeURIComponent(result.slug)}`,
       );
+      // Saving a published recipe (or unpublishing one) leaves a pending change (D96).
       setNotice(
-        `${created ? 'Receta creada' : 'Cambios guardados'}. Los cambios se verán en la página ` +
-          'pública después del siguiente build.' +
-          (result.status === 'draft' ? ' Es un borrador: la página pública no lo muestra.' : ''),
+        result.status === 'published' || wasPublished
+          ? 'Guardado. Se verá en la página pública cuando publiques los cambios.'
+          : `${created ? 'Receta creada' : 'Cambios guardados'}. Es un borrador: la página ` +
+              'pública no lo muestra.',
       );
     } catch (error) {
       if (error instanceof AdminApiError && error.status === 409) {

@@ -46,6 +46,9 @@ FROM runtime AS lambda
 COPY --from=public.ecr.aws/awsguru/aws-lambda-adapter:1.0.0 /lambda-adapter /opt/extensions/lambda-adapter
 
 # The port uvicorn listens on, and a TCP readiness check: /health queries the database and
-# must not hold up the cold start while Neon wakes up.
+# must not hold up the cold start while Neon wakes up. Events that are not HTTP requests (the
+# daily EventBridge Scheduler task, D99) arrive as a POST to the pass-through path, which API
+# Gateway does not route.
 ENV AWS_LWA_PORT=8000 \
-    AWS_LWA_READINESS_CHECK_PROTOCOL=tcp
+    AWS_LWA_READINESS_CHECK_PROTOCOL=tcp \
+    AWS_LWA_PASS_THROUGH_PATH=/internal/events

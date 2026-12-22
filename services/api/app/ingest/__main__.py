@@ -1,6 +1,7 @@
 """``python -m app.ingest prune --days N``: delete old ingest attempts.
 
-In production this must run on a schedule (see docs/PLAN.md, phase 5): nothing else removes them.
+In production the same deletion runs every day for attempts older than 30 days: EventBridge
+Scheduler invokes the Lambda (app/api/internal.py, D99). This command is for running it by hand.
 """
 
 import argparse

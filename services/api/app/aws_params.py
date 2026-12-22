@@ -19,6 +19,7 @@ if TYPE_CHECKING:
 SSM_PARAMETER_SETTINGS: dict[str, str] = {
     "DATABASE_URL_SSM_PARAMETER": "database_url",
     "USDA_API_KEY_SSM_PARAMETER": "usda_api_key",
+    "GITHUB_DISPATCH_TOKEN_SSM_PARAMETER": "github_dispatch_token",
 }
 
 
@@ -46,3 +47,11 @@ def load_ssm_settings(
         raise RuntimeError(f"SSM parameters not found: {', '.join(response['InvalidParameters'])}")
     values = {parameter["Name"]: parameter["Value"] for parameter in response["Parameters"]}
     return {setting: values[name] for setting, name in names.items()}
+
+
+def read_parameter(name: str, client: "SSMClient | None" = None) -> str:
+    """The decrypted value of one parameter, read now (no cache). Used to pick up a secret that
+    was rotated after startup, such as the GitHub token (app/publish/github.py)."""
+    client = client or boto3.client("ssm")
+    response = client.get_parameter(Name=name, WithDecryption=True)
+    return response["Parameter"]["Value"]

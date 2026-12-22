@@ -3,7 +3,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import Ingredient, Recipe, RecipeIngredient, UnitConversion
-from app.repositories import ConflictError
+from app.repositories import ConflictError, publish
 from app.schemas.ingredient import (
     IngredientCreate,
     IngredientUpdate,
@@ -90,6 +90,9 @@ async def update_ingredient(
         await session.flush()
         ingredient.unit_conversions = _conversions(data.unit_conversions)
 
+    await publish.record_ingredient_change(
+        session, ingredient_id=ingredient.id, ingredient_name=ingredient.name
+    )
     await _commit(session)
     loaded = await get_ingredient(session, ingredient.id)
     assert loaded is not None

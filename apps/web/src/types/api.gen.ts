@@ -255,6 +255,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish
+         * @description Launch the site deploy of ci.yml on main (deploy_web, site_only). The pending changes are
+         *     cleared only when that deploy succeeds (see ``GET /admin/publish/status``).
+         */
+        post: operations["publish_admin_publish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/publish/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Publish Status
+         * @description Pending changes grouped by recipe, and the last deploy. While that deploy is queued or
+         *     running, GitHub is asked about it; when it succeeds, the changes it published are cleared.
+         */
+        get: operations["publish_status_admin_publish_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -724,6 +766,41 @@ export interface components {
              */
             sodium_mg: number;
         };
+        /**
+         * PendingChangeKind
+         * @description What changed in the public site since the last successful deploy (D97).
+         * @enum {string}
+         */
+        PendingChangeKind: "recipe_created" | "recipe_updated" | "recipe_published" | "recipe_unpublished" | "recipe_deleted" | "ingredient_updated";
+        /** PendingRecipe */
+        PendingRecipe: {
+            /** Recipe Id */
+            recipe_id: number;
+            /**
+             * Slug
+             * @description The latest slug recorded (a deleted recipe keeps its last one).
+             */
+            slug: string;
+            /** Title */
+            title: string;
+            /**
+             * Kinds
+             * @description Every kind of change, oldest first.
+             */
+            kinds: components["schemas"]["PendingChangeKind"][];
+            /**
+             * Ingredient Names
+             * @description Ingredients edited since the last deploy that this recipe uses.
+             */
+            ingredient_names: string[];
+            /** Deleted */
+            deleted: boolean;
+            /**
+             * Last Changed At
+             * Format: date-time
+             */
+            last_changed_at: string;
+        };
         /** ProposedIngredient */
         ProposedIngredient: {
             /**
@@ -795,6 +872,59 @@ export interface components {
             stage_label: string | null;
             /** Condition Label */
             condition_label: string | null;
+        };
+        /** PublishRunRead */
+        PublishRunRead: {
+            status: components["schemas"]["PublishStatus"];
+            /**
+             * Conclusion
+             * @description GitHub's conclusion of the site deploy job, once it ended.
+             */
+            conclusion: string | null;
+            /**
+             * Html Url
+             * @description The run in GitHub Actions.
+             */
+            html_url: string | null;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            /** Finished At */
+            finished_at: string | null;
+        };
+        /**
+         * PublishStatus
+         * @description State of a site deploy launched with ``POST /admin/publish``.
+         * @enum {string}
+         */
+        PublishStatus: "queued" | "in_progress" | "succeeded" | "failed";
+        /** PublishStatusRead */
+        PublishStatusRead: {
+            /**
+             * Enabled
+             * @description False locally (PUBLISH_ENABLED): nothing is deployed.
+             */
+            enabled: boolean;
+            /**
+             * Pending Count
+             * @description Recipes with changes the public site does not show.
+             */
+            pending_count: number;
+            /** Pending */
+            pending: components["schemas"]["PendingRecipe"][];
+            /**
+             * Pending Recipe Ids
+             * @description Ids of the recipes in ``pending``.
+             */
+            pending_recipe_ids: number[];
+            last_run: components["schemas"]["PublishRunRead"] | null;
+            /**
+             * Github Error
+             * @description Set when GitHub could not be asked about the last run: it shows the last known state.
+             */
+            github_error: string | null;
         };
         /**
          * RecipeCategory
@@ -2014,6 +2144,74 @@ export interface operations {
             };
             /** @description USDA did not answer in time. */
             504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    publish_admin_publish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishRunRead"];
+                };
+            };
+            /** @description Missing, expired or invalid access token. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Publishing is off (local), nothing is pending, or a deploy is running. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description GitHub could not be reached or refused the call. Nothing is lost: the changes stay pending. */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    publish_status_admin_publish_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishStatusRead"];
+                };
+            };
+            /** @description Missing, expired or invalid access token. */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
