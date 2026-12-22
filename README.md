@@ -493,7 +493,7 @@ domain and the Cognito sign-in, publishes the site by hand and runs a daily main
 | API                   | ECR + Lambda (arm64, Lambda Web Adapter) behind an HTTP API with a JWT authorizer |
 | Sign-in               | Cognito user pool (Essentials), managed login, required TOTP, one admin-made user |
 | Site                  | Private S3 bucket behind CloudFront (Origin Access Control); the API under `/api` |
-| Domain                | `recetas.smol-ivan.xyz`: Route 53 alias records, ACM certificate in `us-east-1`   |
+| Domain                | `recipes.smol-ivan.xyz`: Route 53 alias records, ACM certificate in `us-east-1`   |
 | GitHub Actions (OIDC) | Role `smol-ivan-recipes-prod-github-actions`: `main` only; migrations and deploys |
 
 The Neon connection string reaches SSM through a write-only argument, so it is never in the
@@ -743,9 +743,9 @@ aws lambda invoke --function-name smol-ivan-recipes-prod-api \
 
 ### Connecting the own domain: your steps, in order
 
-The site answers on `recetas.<zone>`, where the zone is the Route 53 hosted zone of
+The site answers on `recipes.<zone>`, where the zone is the Route 53 hosted zone of
 smol-ivan-infra (SSM `/shared/dns/zone_id` and `/shared/dns/zone_name`) and the subdomain is the
-`domain_subdomain` variable (`recetas` by default). Terraform requests an ACM certificate in
+`domain_subdomain` variable (`recipes` by default). Terraform requests an ACM certificate in
 `us-east-1` (CloudFront only takes certificates from there; a provider alias is used for it
 alone), validates it with a DNS record in the zone, adds the domain to the distribution (SNI only,
 `TLSv1.2_2021`) and creates A and AAAA alias records. ACM renews the certificate by itself while
@@ -775,7 +775,7 @@ From `infra/`:
    curl -s "$(terraform output -raw web_url)/api/health"
    curl -sI "$(terraform output -raw cloudfront_url)/" | head -n 1   # the old domain still answers
    ```
-3. **Sign in** at `https://recetas.<zone>/admin`. Sessions live in `sessionStorage`, which is per
+3. **Sign in** at `https://recipes.<zone>/admin`. Sessions live in `sessionStorage`, which is per
    origin: a session on the `cloudfront.net` domain does not carry over.
 4. **Point the smoke test at the own domain** (repository variable):
    ```sh

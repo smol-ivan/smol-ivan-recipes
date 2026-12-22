@@ -1,4 +1,4 @@
-# The site's own domain, <subdomain>.<zone> (recetas.<zone> by default; D74). The hosted zone
+# The site's own domain, <subdomain>.<zone> (recipes.<zone> by default; D74, D104). The hosted zone
 # lives in smol-ivan/smol-ivan-infra and is read from SSM (ssm.tf); both parameters are plain
 # String values, so insecure_value keeps them readable in the plan. The cloudfront.net domain
 # keeps working next to it.

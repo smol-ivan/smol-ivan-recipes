@@ -77,7 +77,7 @@ variable "api_throttling_burst_limit" {
 variable "domain_subdomain" {
   description = "Subdomain of the shared hosted zone where the site lives: <subdomain>.<zone>."
   type        = string
-  default     = "recetas"
+  default     = "recipes"
 
   validation {
     condition     = can(regex("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$", var.domain_subdomain))
