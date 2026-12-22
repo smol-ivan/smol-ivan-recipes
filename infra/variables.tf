@@ -73,3 +73,14 @@ variable "api_throttling_burst_limit" {
   type        = number
   default     = 20
 }
+
+variable "domain_subdomain" {
+  description = "Subdomain of the shared hosted zone where the site lives: <subdomain>.<zone>."
+  type        = string
+  default     = "recetas"
+
+  validation {
+    condition     = can(regex("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$", var.domain_subdomain))
+    error_message = "domain_subdomain must be a single DNS label: lowercase letters, digits and hyphens."
+  }
+}
